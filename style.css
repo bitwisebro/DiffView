@@ -525,6 +525,7 @@ button, select, input {
 /* Side by Side Diff Table */
 .diff-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -570,8 +571,13 @@ button, select, input {
 .diff-code {
   padding: 1px 8px;
   white-space: pre-wrap;
-  word-break: break-all;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.diff-viewport.no-wrap .diff-code {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
 /* Highlight Types */
@@ -797,6 +803,34 @@ button, select, input {
   }
   .container {
     padding: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-header {
+    padding: 10px 14px;
+  }
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .file-textarea {
+    height: 135px;
+  }
+  .btn-sm {
+    padding: 6px 10px;
+    min-height: 34px;
+  }
+  .search-box {
+    width: 100%;
+  }
+  .search-box input,
+  .search-box input:focus {
+    width: 100%;
+  }
+  .diff-card-header span:last-child {
+    display: none;
   }
 }
 

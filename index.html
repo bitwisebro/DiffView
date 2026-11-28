@@ -159,7 +159,11 @@
             <textarea id="textareaA" class="file-textarea" spellcheck="false" placeholder="Paste original text here, or drag &amp; drop a file..."></textarea>
             <div class="dropzone-footer">
               <span>Drop file here or paste</span>
-              <button id="btnBrowseA" class="btn btn-sm" type="button">📁 Browse...</button>
+              <div class="toolbar-group">
+                <button id="btnPasteA" class="btn btn-sm" type="button" title="Paste clipboard into File A">📋 Paste</button>
+                <button id="btnCopyA" class="btn btn-sm" type="button" title="Copy File A text">📄 Copy</button>
+                <button id="btnBrowseA" class="btn btn-sm" type="button">📁 Browse...</button>
+              </div>
               <input type="file" id="fileInputA" class="hidden-file-input" aria-label="Choose original file A">
             </div>
           </div>
@@ -180,7 +184,11 @@
             <textarea id="textareaB" class="file-textarea" spellcheck="false" placeholder="Paste modified text here, or drag &amp; drop a file..."></textarea>
             <div class="dropzone-footer">
               <span>Drop file here or paste</span>
-              <button id="btnBrowseB" class="btn btn-sm" type="button">📁 Browse...</button>
+              <div class="toolbar-group">
+                <button id="btnPasteB" class="btn btn-sm" type="button" title="Paste clipboard into File B">📋 Paste</button>
+                <button id="btnCopyB" class="btn btn-sm" type="button" title="Copy File B text">📄 Copy</button>
+                <button id="btnBrowseB" class="btn btn-sm" type="button">📁 Browse...</button>
+              </div>
               <input type="file" id="fileInputB" class="hidden-file-input" aria-label="Choose modified file B">
             </div>
           </div>
@@ -222,6 +230,11 @@
         <label class="checkbox-label" title="Ignore letter casing differences">
           <input type="checkbox" id="chkIgnoreCase">
           Ignore Case
+        </label>
+
+        <label class="checkbox-label" title="Wrap long lines instead of scrolling horizontally">
+          <input type="checkbox" id="chkWrapLines" checked>
+          Wrap Lines
         </label>
       </div>
 

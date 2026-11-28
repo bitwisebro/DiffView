@@ -43,6 +43,10 @@
     fileStatsB: document.getElementById('fileStatsB'),
     btnBrowseA: document.getElementById('btnBrowseA'),
     btnBrowseB: document.getElementById('btnBrowseB'),
+    btnPasteA: document.getElementById('btnPasteA'),
+    btnCopyA: document.getElementById('btnCopyA'),
+    btnPasteB: document.getElementById('btnPasteB'),
+    btnCopyB: document.getElementById('btnCopyB'),
 
     // Top actions
     sampleSelect: document.getElementById('sampleSelect'),
@@ -60,6 +64,7 @@
     chkOnlyDiffs: document.getElementById('chkOnlyDiffs'),
     chkIgnoreWhitespace: document.getElementById('chkIgnoreWhitespace'),
     chkIgnoreCase: document.getElementById('chkIgnoreCase'),
+    chkWrapLines: document.getElementById('chkWrapLines'),
     chkWordDiff: document.getElementById('chkWordDiff'),
     btnPrevChange: document.getElementById('btnPrevChange'),
     btnNextChange: document.getElementById('btnNextChange'),
@@ -88,6 +93,13 @@
   // Initialize
   function init() {
     applyTheme(state.theme);
+    if (window.innerWidth <= 640) {
+      state.viewMode = 'unified';
+      el.btnViewUnified.classList.add('active');
+      el.btnViewUnified.setAttribute('aria-pressed', 'true');
+      el.btnViewSplit.classList.remove('active');
+      el.btnViewSplit.setAttribute('aria-pressed', 'false');
+    }
     bindEvents();
 
     if (loadFromShareHash()) {
@@ -128,9 +140,14 @@
     el.textareaA.addEventListener('input', onTextChange);
     el.textareaB.addEventListener('input', onTextChange);
 
-    // Browse buttons
+    // Browse, Paste, Copy buttons
     el.btnBrowseA.addEventListener('click', () => el.fileInputA.click());
     el.btnBrowseB.addEventListener('click', () => el.fileInputB.click());
+
+    if (el.btnPasteA) el.btnPasteA.addEventListener('click', () => pasteFromClipboard('A'));
+    if (el.btnPasteB) el.btnPasteB.addEventListener('click', () => pasteFromClipboard('B'));
+    if (el.btnCopyA) el.btnCopyA.addEventListener('click', () => copySideText('A'));
+    if (el.btnCopyB) el.btnCopyB.addEventListener('click', () => copySideText('B'));
 
     el.fileInputA.addEventListener('change', (e) => handleFileSelect(e, 'A'));
     el.fileInputB.addEventListener('change', (e) => handleFileSelect(e, 'B'));
@@ -196,6 +213,12 @@
       state.ignoreCase = e.target.checked;
       renderDiff();
     });
+
+    if (el.chkWrapLines) {
+      el.chkWrapLines.addEventListener('change', (e) => {
+        el.diffViewport.classList.toggle('no-wrap', !e.target.checked);
+      });
+    }
 
     el.chkWordDiff.addEventListener('change', (e) => {
       state.wordDiff = e.target.checked;
@@ -350,6 +373,37 @@
     updateFileLabels();
     renderDiff();
     showToast('Swapped Original and Modified files');
+  }
+
+  async function pasteFromClipboard(side) {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (side === 'A') {
+        state.textA = text;
+        el.textareaA.value = text;
+      } else {
+        state.textB = text;
+        el.textareaB.value = text;
+      }
+      updateFileLabels();
+      renderDiff();
+      showToast(`Pasted clipboard into File ${side}`);
+    } catch {
+      showToast('Clipboard read blocked — press Ctrl+V inside the box');
+      (side === 'A' ? el.textareaA : el.textareaB).focus();
+    }
+  }
+
+  function copySideText(side) {
+    const text = side === 'A' ? state.textA : state.textB;
+    if (!text) {
+      showToast(`File ${side} is empty`);
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => showToast(`Copied File ${side} to clipboard`),
+      () => showToast('Failed to copy to clipboard')
+    );
   }
 
   function clearFiles() {
