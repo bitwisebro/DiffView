@@ -84,6 +84,8 @@ DiffView/
 
 ---
 
-## 📜 License
+## 📜 License & Author
 
 MIT License. Free to use, modify, and host anywhere.
+
+Built by **bitwisebro** — [Portfolio & Contact](https://bitwisebro.github.io/)
