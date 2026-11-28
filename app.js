@@ -94,12 +94,9 @@
       return;
     }
 
-    // Load initial sample
-    if (window.DiffSamples && window.DiffSamples.javascript) {
-      loadSample('javascript');
-    } else {
-      renderDiff();
-    }
+    // Start with empty inputs so users can paste or drop files immediately
+    updateFileLabels();
+    renderDiff();
   }
 
   function applyTheme(theme) {
