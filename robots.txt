@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bitwisebro.github.io/DiffView/sitemap.xml

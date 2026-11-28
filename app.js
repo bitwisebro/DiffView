@@ -16,6 +16,7 @@
     ignoreCase: false,
     wordDiff: true,
     collapseUnchanged: false,
+    onlyDiffs: false,
     contextLines: 3,
     expandedFolds: new Set(),
     currentChangeIndex: -1,
@@ -47,6 +48,8 @@
     sampleSelect: document.getElementById('sampleSelect'),
     btnSwap: document.getElementById('btnSwap'),
     btnClear: document.getElementById('btnClear'),
+    btnFormatJson: document.getElementById('btnFormatJson'),
+    btnSortLines: document.getElementById('btnSortLines'),
     toggleInputsBtn: document.getElementById('toggleInputsBtn'),
     inputsGrid: document.getElementById('inputsGrid'),
 
@@ -54,6 +57,7 @@
     btnViewSplit: document.getElementById('btnViewSplit'),
     btnViewUnified: document.getElementById('btnViewUnified'),
     chkCollapse: document.getElementById('chkCollapse'),
+    chkOnlyDiffs: document.getElementById('chkOnlyDiffs'),
     chkIgnoreWhitespace: document.getElementById('chkIgnoreWhitespace'),
     chkIgnoreCase: document.getElementById('chkIgnoreCase'),
     chkWordDiff: document.getElementById('chkWordDiff'),
@@ -63,6 +67,7 @@
     searchInput: document.getElementById('searchInput'),
 
     // Exports
+    btnShareLink: document.getElementById('btnShareLink'),
     btnCopyPatch: document.getElementById('btnCopyPatch'),
     btnDownloadPatch: document.getElementById('btnDownloadPatch'),
     btnDownloadReport: document.getElementById('btnDownloadReport'),
@@ -84,6 +89,10 @@
   function init() {
     applyTheme(state.theme);
     bindEvents();
+
+    if (loadFromShareHash()) {
+      return;
+    }
 
     // Load initial sample
     if (window.DiffSamples && window.DiffSamples.javascript) {
@@ -146,11 +155,20 @@
     // Clear
     el.btnClear.addEventListener('click', clearFiles);
 
+    // Format JSON & Sort Lines
+    if (el.btnFormatJson) {
+      el.btnFormatJson.addEventListener('click', formatBothJson);
+    }
+    if (el.btnSortLines) {
+      el.btnSortLines.addEventListener('click', sortBothLines);
+    }
+
     // Toggle Input Collapsing to maximize diff reading space
     let inputsVisible = true;
     el.toggleInputsBtn.addEventListener('click', () => {
       inputsVisible = !inputsVisible;
       el.inputsGrid.style.display = inputsVisible ? 'grid' : 'none';
+      el.toggleInputsBtn.setAttribute('aria-expanded', String(inputsVisible));
       el.toggleInputsBtn.textContent = inputsVisible ? 'Hide Input Panels ▲' : 'Show Input Panels ▼';
     });
 
@@ -164,6 +182,13 @@
       state.expandedFolds.clear();
       renderDiff();
     });
+
+    if (el.chkOnlyDiffs) {
+      el.chkOnlyDiffs.addEventListener('change', (e) => {
+        state.onlyDiffs = e.target.checked;
+        renderDiff();
+      });
+    }
 
     el.chkIgnoreWhitespace.addEventListener('change', (e) => {
       state.ignoreWhitespace = e.target.checked;
@@ -191,6 +216,9 @@
     });
 
     // Export buttons
+    if (el.btnShareLink) {
+      el.btnShareLink.addEventListener('click', copyShareLink);
+    }
     el.btnCopyPatch.addEventListener('click', copyPatchToClipboard);
     el.btnDownloadPatch.addEventListener('click', downloadPatchFile);
     el.btnDownloadReport.addEventListener('click', downloadHtmlReport);
@@ -343,12 +371,115 @@
     state.viewMode = mode;
     if (mode === 'split') {
       el.btnViewSplit.classList.add('active');
+      el.btnViewSplit.setAttribute('aria-pressed', 'true');
       el.btnViewUnified.classList.remove('active');
+      el.btnViewUnified.setAttribute('aria-pressed', 'false');
     } else {
       el.btnViewUnified.classList.add('active');
+      el.btnViewUnified.setAttribute('aria-pressed', 'true');
       el.btnViewSplit.classList.remove('active');
+      el.btnViewSplit.setAttribute('aria-pressed', 'false');
     }
     renderDiff();
+  }
+
+  function formatBothJson() {
+    let formattedCount = 0;
+    try {
+      if (state.textA.trim()) {
+        state.textA = JSON.stringify(JSON.parse(state.textA), null, 2);
+        el.textareaA.value = state.textA;
+        formattedCount++;
+      }
+      if (state.textB.trim()) {
+        state.textB = JSON.stringify(JSON.parse(state.textB), null, 2);
+        el.textareaB.value = state.textB;
+        formattedCount++;
+      }
+      if (formattedCount > 0) {
+        updateFileLabels();
+        renderDiff();
+        showToast('Formatted JSON in both panels');
+      } else {
+        showToast('Nothing to format');
+      }
+    } catch {
+      showToast('Invalid JSON detected — unable to format');
+    }
+  }
+
+  function sortBothLines() {
+    if (!state.textA && !state.textB) {
+      showToast('Nothing to sort');
+      return;
+    }
+    if (state.textA) {
+      state.textA = state.textA.replace(/\r\n/g, '\n').split('\n').sort().join('\n');
+      el.textareaA.value = state.textA;
+    }
+    if (state.textB) {
+      state.textB = state.textB.replace(/\r\n/g, '\n').split('\n').sort().join('\n');
+      el.textareaB.value = state.textB;
+    }
+    updateFileLabels();
+    renderDiff();
+    showToast('Sorted lines alphabetically');
+  }
+
+  function copyShareLink() {
+    try {
+      const payload = JSON.stringify({
+        na: state.fileAName,
+        nb: state.fileBName,
+        a: state.textA,
+        b: state.textB,
+      });
+      const bytes = new TextEncoder().encode(payload);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      const encoded = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (encoded.length > 16000) {
+        showToast('Diff is too large for a URL link — use .patch export instead');
+        return;
+      }
+      const url = `${window.location.origin}${window.location.pathname}#share=${encoded}`;
+      history.replaceState(null, '', `#share=${encoded}`);
+      navigator.clipboard.writeText(url).then(
+        () => showToast('Shareable link copied to clipboard!'),
+        () => showToast('Updated URL hash (clipboard blocked)')
+      );
+    } catch {
+      showToast('Unable to generate share link');
+    }
+  }
+
+  function loadFromShareHash() {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#share=')) return false;
+    try {
+      let b64 = hash.slice(7).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      state.fileAName = data.na || 'original.txt';
+      state.fileBName = data.nb || 'modified.txt';
+      state.textA = data.a || '';
+      state.textB = data.b || '';
+      el.textareaA.value = state.textA;
+      el.textareaB.value = state.textB;
+      updateFileLabels();
+      renderDiff();
+      showToast('Loaded shared diff from URL');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -365,14 +496,15 @@
   }
 
   /**
-   * Render word-diff segments
+   * Render word-diff segments with semantic <del>/<ins> tags for accessibility
    */
   function renderSegments(segments, changedClass) {
     if (!segments || segments.length === 0) return '';
+    const tag = changedClass === 'word-changed-del' ? 'del' : 'ins';
     return segments
       .map((seg) => {
         const text = escapeHtml(seg.text);
-        return seg.changed ? `<span class="${changedClass}">${text}</span>` : text;
+        return seg.changed ? `<${tag} class="${changedClass}">${text}</${tag}>` : text;
       })
       .join('');
   }
@@ -406,9 +538,20 @@
       return;
     }
 
-    const rowsToRender = state.collapseUnchanged
-      ? DiffEngine.collapseUnchangedRows(diffResult.rows, state.contextLines, state.expandedFolds)
-      : diffResult.rows.map((r, i) => ({ kind: 'row', row: r, index: i }));
+    let rowsToRender;
+    if (state.onlyDiffs) {
+      rowsToRender = diffResult.rows
+        .map((r, i) => ({ kind: 'row', row: r, index: i }))
+        .filter((item) => item.row.type !== 'equal');
+    } else if (state.collapseUnchanged) {
+      rowsToRender = DiffEngine.collapseUnchangedRows(
+        diffResult.rows,
+        state.contextLines,
+        state.expandedFolds
+      );
+    } else {
+      rowsToRender = diffResult.rows.map((r, i) => ({ kind: 'row', row: r, index: i }));
+    }
 
     if (state.viewMode === 'split') {
       renderSplitView(rowsToRender);
@@ -463,7 +606,7 @@
       const item = items[i];
       if (item.kind === 'fold') {
         html += `
-          <tr class="diff-fold-row" data-fold-id="${item.foldId}">
+          <tr class="diff-fold-row" data-fold-id="${item.foldId}" tabindex="0" role="button" aria-label="Expand ${item.count} unchanged lines, lines ${item.startIndex + 1} to ${item.endIndex}">
             <td colspan="6" class="diff-fold-cell">
               ↕ Expand ${item.count} unchanged lines (lines ${item.startIndex + 1}–${item.endIndex})
             </td>
@@ -510,15 +653,18 @@
       const leftEmptyClass = r.type === 'added' ? ' diff-empty' : '';
       const rightEmptyClass = r.type === 'removed' ? ' diff-empty' : '';
 
+      const leftSrPrefix = r.type === 'removed' ? '<span class="sr-only">Removed: </span>' : r.type === 'modified' ? '<span class="sr-only">Original: </span>' : '';
+      const rightSrPrefix = r.type === 'added' ? '<span class="sr-only">Added: </span>' : r.type === 'modified' ? '<span class="sr-only">Modified: </span>' : '';
+
       html += `
         <tr class="${rowClass}"${changeAttr}>
           <td class="diff-gutter side-left${leftEmptyClass}">${leftGutter}</td>
-          <td class="diff-sign side-left${leftEmptyClass}">${leftSign}</td>
-          <td class="diff-code side-left${leftEmptyClass}">${leftCode || '&nbsp;'}</td>
+          <td class="diff-sign side-left${leftEmptyClass}" aria-hidden="true">${leftSign}</td>
+          <td class="diff-code side-left${leftEmptyClass}">${leftSrPrefix}${leftCode || '&nbsp;'}</td>
 
           <td class="diff-gutter side-right${rightEmptyClass}">${rightGutter}</td>
-          <td class="diff-sign side-right${rightEmptyClass}">${rightSign}</td>
-          <td class="diff-code side-right${rightEmptyClass}">${rightCode || '&nbsp;'}</td>
+          <td class="diff-sign side-right${rightEmptyClass}" aria-hidden="true">${rightSign}</td>
+          <td class="diff-code side-right${rightEmptyClass}">${rightSrPrefix}${rightCode || '&nbsp;'}</td>
         </tr>
       `;
     }
@@ -547,7 +693,7 @@
       const item = items[i];
       if (item.kind === 'fold') {
         html += `
-          <tr class="diff-fold-row" data-fold-id="${item.foldId}">
+          <tr class="diff-fold-row" data-fold-id="${item.foldId}" tabindex="0" role="button" aria-label="Expand ${item.count} unchanged lines, lines ${item.startIndex + 1} to ${item.endIndex}">
             <td colspan="4" class="diff-fold-cell">
               ↕ Expand ${item.count} unchanged lines (lines ${item.startIndex + 1}–${item.endIndex})
             </td>
@@ -573,8 +719,8 @@
           <tr class="unified-row row-removed"${changeAttr}>
             <td class="diff-gutter">${r.oldLineNum}</td>
             <td class="diff-gutter"></td>
-            <td class="diff-sign">-</td>
-            <td class="diff-code">${escapeHtml(r.oldText) || '&nbsp;'}</td>
+            <td class="diff-sign" aria-hidden="true">-</td>
+            <td class="diff-code"><span class="sr-only">Removed: </span>${escapeHtml(r.oldText) || '&nbsp;'}</td>
           </tr>
         `;
       } else if (r.type === 'added') {
@@ -582,8 +728,8 @@
           <tr class="unified-row row-added"${changeAttr}>
             <td class="diff-gutter"></td>
             <td class="diff-gutter">${r.newLineNum}</td>
-            <td class="diff-sign">+</td>
-            <td class="diff-code">${escapeHtml(r.newText) || '&nbsp;'}</td>
+            <td class="diff-sign" aria-hidden="true">+</td>
+            <td class="diff-code"><span class="sr-only">Added: </span>${escapeHtml(r.newText) || '&nbsp;'}</td>
           </tr>
         `;
       } else if (r.type === 'modified') {
@@ -599,14 +745,14 @@
           <tr class="unified-row row-removed"${changeAttr}>
             <td class="diff-gutter">${r.oldLineNum}</td>
             <td class="diff-gutter"></td>
-            <td class="diff-sign">-</td>
-            <td class="diff-code">${leftCode || '&nbsp;'}</td>
+            <td class="diff-sign" aria-hidden="true">-</td>
+            <td class="diff-code"><span class="sr-only">Removed: </span>${leftCode || '&nbsp;'}</td>
           </tr>
           <tr class="unified-row row-added"${changeAttr}>
             <td class="diff-gutter"></td>
             <td class="diff-gutter">${r.newLineNum}</td>
-            <td class="diff-sign">+</td>
-            <td class="diff-code">${rightCode || '&nbsp;'}</td>
+            <td class="diff-sign" aria-hidden="true">+</td>
+            <td class="diff-code"><span class="sr-only">Added: </span>${rightCode || '&nbsp;'}</td>
           </tr>
         `;
       }
@@ -620,11 +766,18 @@
   function bindFoldClicks() {
     const foldRows = el.diffContainer.querySelectorAll('.diff-fold-row');
     foldRows.forEach((row) => {
-      row.addEventListener('click', () => {
+      const expand = () => {
         const foldId = row.getAttribute('data-fold-id');
         if (foldId) {
           state.expandedFolds.add(foldId);
           renderDiff();
+        }
+      };
+      row.addEventListener('click', expand);
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          expand();
         }
       });
     });
