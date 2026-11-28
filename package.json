@@ -1,0 +1,24 @@
+{
+  "name": "diffview",
+  "version": "1.0.0",
+  "description": "A fast, modern, zero-dependency file and text diff viewer with side-by-side (split) and unified comparison, word/character-level difference highlighting, drag-and-drop file loading, and instant unified `.patch` export.",
+  "main": "app.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bitwisebro/DiffView.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/bitwisebro/DiffView/issues"
+  },
+  "homepage": "https://github.com/bitwisebro/DiffView#readme",
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}

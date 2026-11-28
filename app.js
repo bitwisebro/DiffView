@@ -17,6 +17,8 @@
     wordDiff: true,
     collapseUnchanged: false,
     onlyDiffs: false,
+    lang: 'auto',
+    undoStack: [],
     contextLines: 3,
     expandedFolds: new Set(),
     currentChangeIndex: -1,
@@ -65,6 +67,8 @@
     chkIgnoreWhitespace: document.getElementById('chkIgnoreWhitespace'),
     chkIgnoreCase: document.getElementById('chkIgnoreCase'),
     chkWrapLines: document.getElementById('chkWrapLines'),
+    langSelect: document.getElementById('langSelect'),
+    btnUndoMerge: document.getElementById('btnUndoMerge'),
     chkWordDiff: document.getElementById('chkWordDiff'),
     btnPrevChange: document.getElementById('btnPrevChange'),
     btnNextChange: document.getElementById('btnNextChange'),
@@ -87,6 +91,7 @@
     // Viewport
     diffViewport: document.getElementById('diffViewport'),
     diffContainer: document.getElementById('diffContainer'),
+    diffMinimap: document.getElementById('diffMinimap'),
     toastContainer: document.getElementById('toastContainer'),
   };
 
@@ -101,6 +106,7 @@
       el.btnViewSplit.setAttribute('aria-pressed', 'false');
     }
     bindEvents();
+    registerServiceWorker();
 
     if (loadFromShareHash()) {
       return;
@@ -129,10 +135,10 @@
     // Text area inputs
     let debounceTimer;
     function onTextChange() {
+      state.textA = el.textareaA.value;
+      state.textB = el.textareaB.value;
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        state.textA = el.textareaA.value;
-        state.textB = el.textareaB.value;
         updateFileLabels();
         renderDiff();
       }, 150);
@@ -217,6 +223,31 @@
     if (el.chkWrapLines) {
       el.chkWrapLines.addEventListener('change', (e) => {
         el.diffViewport.classList.toggle('no-wrap', !e.target.checked);
+      });
+    }
+
+    if (el.langSelect) {
+      el.langSelect.addEventListener('change', (e) => {
+        state.lang = e.target.value;
+        renderDiff();
+      });
+    }
+
+    if (el.btnUndoMerge) {
+      el.btnUndoMerge.addEventListener('click', undoLastMerge);
+    }
+
+    if (el.diffMinimap) {
+      el.diffMinimap.addEventListener('click', (e) => {
+        const rect = el.diffMinimap.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        const targetEl = el.diffContainer.querySelector('tbody');
+        if (!targetEl) return;
+        const rows = targetEl.querySelectorAll('tr');
+        const idx = Math.min(rows.length - 1, Math.floor(ratio * rows.length));
+        if (rows[idx]) {
+          rows[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       });
     }
 
@@ -610,6 +641,7 @@
       renderUnifiedView(rowsToRender);
     }
 
+    renderMinimap(diffResult.rows);
     applySearchHighlight();
   }
 
@@ -627,6 +659,7 @@
   }
 
   function renderEmptyState(title, subtitle) {
+    if (el.diffMinimap) el.diffMinimap.innerHTML = '';
     el.diffContainer.innerHTML = `
       <div class="empty-state">
         <div class="empty-state-icon">📋</div>
@@ -636,10 +669,139 @@
     `;
   }
 
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  }
+
+  function getActiveLanguage() {
+    if (state.lang && state.lang !== 'auto') return state.lang;
+    if (window.SyntaxHighlight) {
+      return window.SyntaxHighlight.detectLanguage(
+        state.fileAName || state.fileBName,
+        state.textA || state.textB
+      );
+    }
+    return 'plain';
+  }
+
+  function highlightSyntax(text, lang) {
+    if (window.SyntaxHighlight && lang && lang !== 'plain') {
+      return window.SyntaxHighlight.highlightLine(text, lang);
+    }
+    return escapeHtml(text);
+  }
+
+  function renderMinimap(rows) {
+    if (!el.diffMinimap) return;
+    if (!rows || rows.length === 0) {
+      el.diffMinimap.innerHTML = '';
+      return;
+    }
+    const total = rows.length;
+    const ticks = [];
+    for (let i = 0; i < total; i++) {
+      const t = rows[i].type;
+      if (t !== 'equal') {
+        const topPct = ((i / total) * 100).toFixed(2);
+        const hPct = Math.max(0.8, (1 / total) * 100).toFixed(2);
+        ticks.push(`<div class="minimap-tick ${t}" style="top:${topPct}%;height:${hPct}%"></div>`);
+      }
+    }
+    el.diffMinimap.innerHTML = ticks.join('');
+  }
+
+  function updateUndoButton() {
+    if (el.btnUndoMerge) {
+      el.btnUndoMerge.disabled = state.undoStack.length === 0;
+    }
+  }
+
+  function mergeHunk(groupId, direction) {
+    if (!lastDiffResult) return;
+    const rows = lastDiffResult.rows;
+    const hunkRows = rows.filter((r) => r.changeGroupId === groupId);
+    if (hunkRows.length === 0) return;
+
+    state.undoStack.push({
+      textA: state.textA,
+      textB: state.textB,
+    });
+    updateUndoButton();
+
+    const newLinesA = [];
+    const newLinesB = [];
+    let mergedAdded = false;
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.changeGroupId === groupId) {
+        if (!mergedAdded) {
+          mergedAdded = true;
+          if (direction === 'AtoB') {
+            hunkRows.forEach((hr) => {
+              if (hr.oldText !== null) {
+                newLinesA.push(hr.oldText);
+                newLinesB.push(hr.oldText);
+              }
+            });
+          } else {
+            hunkRows.forEach((hr) => {
+              if (hr.newText !== null) {
+                newLinesA.push(hr.newText);
+                newLinesB.push(hr.newText);
+              }
+            });
+          }
+        }
+      } else {
+        if (r.oldText !== null) newLinesA.push(r.oldText);
+        if (r.newText !== null) newLinesB.push(r.newText);
+      }
+    }
+
+    state.textA = newLinesA.join('\n');
+    state.textB = newLinesB.join('\n');
+    el.textareaA.value = state.textA;
+    el.textareaB.value = state.textB;
+    updateFileLabels();
+    renderDiff();
+    showToast(direction === 'AtoB' ? 'Merged change to Modified (B)' : 'Merged change to Original (A)');
+  }
+
+  function undoLastMerge() {
+    if (state.undoStack.length === 0) return;
+    const prev = state.undoStack.pop();
+    state.textA = prev.textA;
+    state.textB = prev.textB;
+    el.textareaA.value = state.textA;
+    el.textareaB.value = state.textB;
+    updateUndoButton();
+    updateFileLabels();
+    renderDiff();
+    showToast('Undid last merge');
+  }
+
+  function bindMergeButtons() {
+    el.diffContainer.querySelectorAll('.merge-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const gid = parseInt(btn.getAttribute('data-group'), 10);
+        const dir = btn.getAttribute('data-dir');
+        if (!Number.isNaN(gid) && dir) {
+          mergeHunk(gid, dir);
+        }
+      });
+    });
+  }
+
   /**
    * Render Side-by-Side (Split) View
    */
   function renderSplitView(items) {
+    const lang = getActiveLanguage();
+    const seenGroups = new Set();
     let html = `
       <table class="diff-table">
         <colgroup>
@@ -678,13 +840,13 @@
       let leftSign = r.type === 'removed' || r.type === 'modified' ? '-' : '';
       let leftCode = '';
       if (r.type === 'equal') {
-        leftCode = escapeHtml(r.oldText);
+        leftCode = highlightSyntax(r.oldText, lang);
       } else if (r.type === 'removed') {
-        leftCode = escapeHtml(r.oldText);
+        leftCode = highlightSyntax(r.oldText, lang);
       } else if (r.type === 'modified') {
         leftCode = r.leftSegments
           ? renderSegments(r.leftSegments, 'word-changed-del')
-          : escapeHtml(r.oldText);
+          : highlightSyntax(r.oldText, lang);
       }
 
       // Right column content
@@ -692,13 +854,22 @@
       let rightSign = r.type === 'added' || r.type === 'modified' ? '+' : '';
       let rightCode = '';
       if (r.type === 'equal') {
-        rightCode = escapeHtml(r.newText);
+        rightCode = highlightSyntax(r.newText, lang);
       } else if (r.type === 'added') {
-        rightCode = escapeHtml(r.newText);
+        rightCode = highlightSyntax(r.newText, lang);
       } else if (r.type === 'modified') {
         rightCode = r.rightSegments
           ? renderSegments(r.rightSegments, 'word-changed-add')
-          : escapeHtml(r.newText);
+          : highlightSyntax(r.newText, lang);
+      }
+
+      let mergeHtml = '';
+      if (r.changeGroupId !== null && !seenGroups.has(r.changeGroupId)) {
+        seenGroups.add(r.changeGroupId);
+        mergeHtml = `<span class="merge-actions">` +
+          `<button class="merge-btn" type="button" data-group="${r.changeGroupId}" data-dir="AtoB" title="Apply File A change to File B" aria-label="Apply change block ${r.changeGroupId + 1} from A to B">→</button>` +
+          `<button class="merge-btn" type="button" data-group="${r.changeGroupId}" data-dir="BtoA" title="Apply File B change to File A" aria-label="Apply change block ${r.changeGroupId + 1} from B to A">←</button>` +
+          `</span>`;
       }
 
       const leftEmptyClass = r.type === 'added' ? ' diff-empty' : '';
@@ -711,7 +882,7 @@
         <tr class="${rowClass}"${changeAttr}>
           <td class="diff-gutter side-left${leftEmptyClass}">${leftGutter}</td>
           <td class="diff-sign side-left${leftEmptyClass}" aria-hidden="true">${leftSign}</td>
-          <td class="diff-code side-left${leftEmptyClass}">${leftSrPrefix}${leftCode || '&nbsp;'}</td>
+          <td class="diff-code side-left${leftEmptyClass}">${mergeHtml}${leftSrPrefix}${leftCode || '&nbsp;'}</td>
 
           <td class="diff-gutter side-right${rightEmptyClass}">${rightGutter}</td>
           <td class="diff-sign side-right${rightEmptyClass}" aria-hidden="true">${rightSign}</td>
@@ -723,12 +894,14 @@
     html += `</tbody></table>`;
     el.diffContainer.innerHTML = html;
     bindFoldClicks();
+    bindMergeButtons();
   }
 
   /**
    * Render Unified (Inline) View
    */
   function renderUnifiedView(items) {
+    const lang = getActiveLanguage();
     let html = `
       <table class="unified-table">
         <colgroup>
@@ -762,7 +935,7 @@
             <td class="diff-gutter">${r.oldLineNum}</td>
             <td class="diff-gutter">${r.newLineNum}</td>
             <td class="diff-sign">&nbsp;</td>
-            <td class="diff-code">${escapeHtml(r.oldText) || '&nbsp;'}</td>
+            <td class="diff-code">${highlightSyntax(r.oldText, lang) || '&nbsp;'}</td>
           </tr>
         `;
       } else if (r.type === 'removed') {
@@ -771,7 +944,7 @@
             <td class="diff-gutter">${r.oldLineNum}</td>
             <td class="diff-gutter"></td>
             <td class="diff-sign" aria-hidden="true">-</td>
-            <td class="diff-code"><span class="sr-only">Removed: </span>${escapeHtml(r.oldText) || '&nbsp;'}</td>
+            <td class="diff-code"><span class="sr-only">Removed: </span>${highlightSyntax(r.oldText, lang) || '&nbsp;'}</td>
           </tr>
         `;
       } else if (r.type === 'added') {
@@ -780,17 +953,17 @@
             <td class="diff-gutter"></td>
             <td class="diff-gutter">${r.newLineNum}</td>
             <td class="diff-sign" aria-hidden="true">+</td>
-            <td class="diff-code"><span class="sr-only">Added: </span>${escapeHtml(r.newText) || '&nbsp;'}</td>
+            <td class="diff-code"><span class="sr-only">Added: </span>${highlightSyntax(r.newText, lang) || '&nbsp;'}</td>
           </tr>
         `;
       } else if (r.type === 'modified') {
         // Red line followed by Green line
         const leftCode = r.leftSegments
           ? renderSegments(r.leftSegments, 'word-changed-del')
-          : escapeHtml(r.oldText);
+          : highlightSyntax(r.oldText, lang);
         const rightCode = r.rightSegments
           ? renderSegments(r.rightSegments, 'word-changed-add')
-          : escapeHtml(r.newText);
+          : highlightSyntax(r.newText, lang);
 
         html += `
           <tr class="unified-row row-removed"${changeAttr}>

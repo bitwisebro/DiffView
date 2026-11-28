@@ -21,6 +21,8 @@
   <meta name="twitter:description" content="Compare two files or text blocks privately in your browser. Zero uploads, instant word-level diffing.">
 
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚖️</text></svg>">
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0d1117">
   <link rel="stylesheet" href="./style.css">
 
   <!-- Structured Data for Search Engines -->
@@ -236,6 +238,20 @@
           <input type="checkbox" id="chkWrapLines" checked>
           Wrap Lines
         </label>
+
+        <label for="langSelect" class="sr-only">Syntax highlighting language</label>
+        <select id="langSelect" class="select-input select-sm" title="Syntax highlighting language" aria-label="Syntax highlighting language">
+          <option value="auto" selected>Syntax: Auto</option>
+          <option value="plain">Plain Text</option>
+          <option value="js">JS / TS</option>
+          <option value="json">JSON</option>
+          <option value="python">Python</option>
+          <option value="html">HTML / XML</option>
+          <option value="css">CSS</option>
+          <option value="markdown">Markdown</option>
+        </select>
+
+        <button id="btnUndoMerge" class="btn btn-sm" type="button" disabled title="Undo last hunk merge">↩ Undo</button>
       </div>
 
       <!-- Navigation & Exports -->
@@ -275,8 +291,11 @@
         <span>Differences View</span>
         <span>Keyboard: <kbd>j</kbd>/<kbd>k</kbd> Jump change &bull; <kbd>Alt+S</kbd> Swap files &bull; <kbd>Alt+V</kbd> Toggle view</span>
       </div>
-      <div id="diffViewport" class="diff-viewport" role="region" aria-label="Diff output" tabindex="0">
-        <div id="diffContainer"></div>
+      <div class="diff-body-wrap">
+        <div id="diffViewport" class="diff-viewport" role="region" aria-label="Diff output" tabindex="0">
+          <div id="diffContainer"></div>
+        </div>
+        <div id="diffMinimap" class="diff-minimap" role="navigation" aria-label="Diff overview minimap" title="Click to jump to a section"></div>
       </div>
     </section>
 
@@ -332,8 +351,9 @@
     </div>
   </footer>
 
-  <!-- Scripts: Engine -> Samples -> Application UI -->
+  <!-- Scripts: Engine -> Syntax -> Samples -> Application UI -->
   <script src="./diff.js"></script>
+  <script src="./syntax.js"></script>
   <script src="./sample-data.js"></script>
   <script src="./app.js"></script>
 </body>
