@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>DiffEngine Automated Test Suite</title>
+  <script src="./diff.js"></script>
+  <script src="./sample-data.js"></script>
+</head>
+<body>
+  <h1>DiffEngine Test Results</h1>
+  <div id="results">Running tests...</div>
+
+  <script>
+    const results = [];
+    function assert(name, condition, details) {
+      if (condition) {
+        results.push({ name, pass: true });
+        console.log(`[PASS] ${name}`);
+      } else {
+        results.push({ name, pass: false, details });
+        console.error(`[FAIL] ${name}`, details);
+      }
+    }
+
+    try {
+      // Test 1: Empty inputs
+      const emptyDiff = DiffEngine.buildDiffRows('', '');
+      assert('Empty inputs produce 0 rows', emptyDiff.rows.length === 0, emptyDiff);
+
+      // Test 2: Identical lines
+      const same = DiffEngine.buildDiffRows('hello\nworld', 'hello\nworld');
+      assert('Identical inputs have 2 equal rows', same.rows.length === 2 && same.stats.unchanged === 2);
+
+      // Test 3: Simple addition
+      const addDiff = DiffEngine.buildDiffRows('one', 'one\ntwo');
+      assert('Added line detected', addDiff.stats.added === 1 && addDiff.stats.unchanged === 1);
+
+      // Test 4: Simple deletion
+      const delDiff = DiffEngine.buildDiffRows('one\ntwo', 'one');
+      assert('Deleted line detected', delDiff.stats.removed === 1 && delDiff.stats.unchanged === 1);
+
+      // Test 5: Modified line with word diff
+      const modDiff = DiffEngine.buildDiffRows('const x = 10;', 'const x = 20;');
+      assert('Modified line detected', modDiff.stats.modified === 1);
+      assert('Word diff has segments', modDiff.rows[0].leftSegments && modDiff.rows[0].rightSegments);
+
+      // Test 6: Ignore whitespace
+      const wsDiff = DiffEngine.buildDiffRows('function test() {', '   function  test()  {  ', { ignoreWhitespace: true });
+      assert('Ignore whitespace marks rows equal', wsDiff.stats.unchanged === 1 && wsDiff.stats.modified === 0);
+
+      // Test 7: Ignore case
+      const caseDiff = DiffEngine.buildDiffRows('SELECT * FROM users', 'select * from users', { ignoreCase: true });
+      assert('Ignore case marks rows equal', caseDiff.stats.unchanged === 1);
+
+      // Test 8: Context folding
+      const longA = 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm';
+      const longB = 'a\nb\nc\nd\ne\nf\nCHANGED\nh\ni\nj\nk\nl\nm';
+      const longDiff = DiffEngine.buildDiffRows(longA, longB);
+      const folded = DiffEngine.collapseUnchangedRows(longDiff.rows, 2);
+      const hasFold = folded.some(item => item.kind === 'fold');
+      assert('Collapse unchanged generates fold placeholder', hasFold);
+
+      // Test 9: Unified Patch generation
+      const patch = DiffEngine.generateUnifiedPatch('a.txt', 'b.txt', 'line 1\nold line\nline 3', 'line 1\nnew line\nline 3');
+      assert('Patch contains headers and hunks', patch.includes('--- a/a.txt') && patch.includes('+++ b/b.txt') && patch.includes('+new line'));
+
+      // Test 10: Built-in samples
+      assert('Sample presets exist', window.DiffSamples && window.DiffSamples.javascript && window.DiffSamples.json);
+
+      const allPassed = results.every(r => r.pass);
+      document.getElementById('results').innerHTML = `
+        <h2 id="status" style="color: ${allPassed ? 'green' : 'red'};">
+          ${allPassed ? 'ALL TESTS PASSED' : 'TESTS FAILED'} (${results.filter(r => r.pass).length}/${results.length})
+        </h2>
+        <ul>${results.map(r => `<li>${r.pass ? '✅' : '❌'} ${r.name}</li>`).join('')}</ul>
+      `;
+    } catch (err) {
+      document.getElementById('results').innerHTML = `<h2 id="status" style="color:red">ERROR: ${err.message}</h2>`;
+    }
+  </script>
+</body>
+</html>
