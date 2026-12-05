@@ -63,7 +63,8 @@
 
     <section class="doc-section">
       <h2>3. Shareable URL Links</h2>
-      <p>If you choose <strong>Share link</strong>, DiffView encodes the current file names and text inputs into the URL fragment (<code>#share=...</code>). Standard web browsers do not send URL fragments to web servers during HTTP requests, though anyone who opens the copied link can decode the text contained in it.</p>
+      <p>If you choose <strong>Share link</strong>, DiffView encodes the current file names and text inputs into the URL fragment (<code>#share=...</code>). Before copying or updating the URL, DiffView displays a warning so you can confirm you are not sharing sensitive or confidential text.</p>
+      <p>URL fragments are generally not transmitted to origin web servers as part of standard HTTP requests, but the content is <strong>not encrypted</strong>. Anyone who receives or views the full link can decode and read the text, and the URL may be retained in browser history, synced browsing data, copied messages, or screenshots.</p>
     </section>
 
     <section class="doc-section">

@@ -3,8 +3,14 @@
   "version": "1.0.0",
   "description": "A fast, modern, zero-dependency file and text diff viewer with side-by-side (split) and unified comparison, word/character-level difference highlighting, drag-and-drop file loading, and instant unified `.patch` export.",
   "main": "src/js/app.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "test": "node tests/e2e.mjs"
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:all": "npm run check && npm test && npm run test:e2e"
   },
   "repository": {
     "type": "git",

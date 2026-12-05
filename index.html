@@ -237,11 +237,12 @@
             </span>
             <label for="searchInput" class="sr-only">Find text in diff</label>
             <input type="search" id="searchInput" placeholder="Find in diff..." aria-label="Find text in diff">
+            <span id="searchCount" class="search-count" aria-live="polite"></span>
           </div>
 
           <div class="toolbar-divider" aria-hidden="true"></div>
 
-          <button id="btnShareLink" class="btn btn-sm" type="button" title="Encode comparison into a shareable URL hash">Share link</button>
+          <button id="btnShareLink" class="btn btn-sm" type="button" title="Review privacy warning and copy a shareable URL containing your compared text">Share link</button>
           <button id="btnCopyPatch" class="btn btn-sm" type="button" title="Copy unified patch to clipboard">Copy patch</button>
           <button id="btnDownloadPatch" class="btn btn-sm" type="button" title="Download unified .patch file">.patch</button>
           <button id="btnDownloadReport" class="btn btn-sm" type="button" title="Download standalone HTML diff report">HTML</button>
@@ -271,7 +272,7 @@
           <div id="diffViewport" class="diff-viewport" role="region" aria-label="Diff output" tabindex="0">
             <div id="diffContainer"></div>
           </div>
-          <div id="diffMinimap" class="diff-minimap" role="navigation" aria-label="Diff overview minimap" title="Click to jump to a section"></div>
+          <div id="diffMinimap" class="diff-minimap" role="slider" tabindex="-1" aria-hidden="true" aria-label="Diff overview minimap" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1" title="Click or use arrow keys to jump to a section"></div>
         </div>
       </section>
     </div>
@@ -321,13 +322,38 @@
           </details>
           <details>
             <summary>How does the Share link button work without a backend?</summary>
-            <p>Selecting <strong>Share link</strong> compresses the two file names and text blocks into the URL fragment (<code>#share=...</code>). Browsers do not transmit URL fragments to static web servers, though anyone who receives the full URL can view the encoded text.</p>
+            <p>Selecting <strong>Share link</strong> encodes the two file names and text blocks into the URL fragment (<code>#share=...</code>). URL fragments are generally not transmitted to web servers in standard HTTP requests, though the link is not encrypted: anyone who receives the URL can decode and read the text, and it may appear in browser history, synced browsing data, or screenshots.</p>
           </details>
         </div>
       </div>
     </section>
   </main>
 
+  <div id="shareDialogBackdrop" class="modal-backdrop" hidden>
+    <div id="shareDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="shareDialogTitle" aria-describedby="shareDialogWarning">
+      <div class="modal-header">
+        <h2 id="shareDialogTitle" class="modal-title">Share comparison link</h2>
+        <button id="btnCloseShareDialog" class="btn btn-sm btn-quiet" type="button" aria-label="Close share dialog">Close</button>
+      </div>
+      <div id="shareDialogWarning" class="share-warning-banner" role="alert">
+        This link contains your compared text. Anyone with the link can read it. Don't share sensitive or confidential content.
+      </div>
+      <p class="share-warning-details">
+        URL fragments (<code>#share=...</code>) are generally not sent to the origin server during standard HTTP requests, but the content is not encrypted and may be exposed through browser history, synced browsing data, copied links, or screenshots.
+      </p>
+      <div id="sharePreviewGroup">
+        <label for="shareUrlPreview" class="sr-only">Shareable URL preview</label>
+        <input id="shareUrlPreview" class="share-preview-field" type="text" readonly>
+      </div>
+      <p id="shareSizeError" class="share-error-note" hidden></p>
+      <div class="modal-actions">
+        <button id="btnCancelShare" class="btn btn-sm" type="button">Cancel</button>
+        <button id="btnConfirmShareCopy" class="btn btn-sm btn-primary" type="button">Copy share link</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="statusAnnouncement" class="sr-only" role="status" aria-live="polite"></div>
   <div id="toastContainer" class="toast-container" role="status" aria-live="polite"></div>
 
   <!-- Footer -->
@@ -348,6 +374,8 @@
   <script src="./src/js/diff-engine.js"></script>
   <script src="./src/js/syntax.js"></script>
   <script src="./src/js/sample-data.js"></script>
+  <script src="./src/js/share-export.js"></script>
+  <script src="./src/js/diff-renderer.js"></script>
   <script src="./src/js/app.js"></script>
 </body>
 </html>

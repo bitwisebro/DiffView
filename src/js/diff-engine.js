@@ -1,7 +1,7 @@
 /**
  * DiffView Core Diff Engine
- * Pure JavaScript, zero-dependency line & word-level diffing (Myers O(ND) + LCS).
- * Works in browser (window.DiffEngine) and CommonJS (module.exports).
+ * Pure JavaScript, zero-dependency line & word-level diffing (Linear-Space Myers O(ND)).
+ * Works in browser (window.DiffEngine), Web Workers (self.DiffEngine), and CommonJS (module.exports).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -11,6 +11,17 @@
   }
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+
+  const DEFAULT_MAX_EDIT_DISTANCE = 10000;
+  const DEFAULT_WORD_DIFF_TOKEN_LIMIT = 600;
+
+  class DiffCancelledError extends Error {
+    constructor(message) {
+      super(message || 'Diff computation cancelled');
+      this.name = 'DiffCancelledError';
+      this.code = 'DIFF_CANCELLED';
+    }
+  }
 
   /**
    * Normalize line endings to \n and split into lines.
@@ -36,13 +47,66 @@
   }
 
   /**
-   * Myers O(ND) diff algorithm on two arrays of strings (or comparable primitives).
-   * Returns a list of operations: { type: 'equal'|'delete'|'insert', oldIndex, newIndex, value }.
+   * Intern array elements into dense 32-bit integer IDs so inner Myers loops
+   * compare integers instead of arbitrary strings.
    */
-  function myersDiff(a, b, equalsFn) {
+  function internSequences(a, b) {
+    const map = new Map();
+    let nextId = 1;
+    const idsA = new Int32Array(a.length);
+    const idsB = new Int32Array(b.length);
+
+    for (let i = 0; i < a.length; i++) {
+      const val = a[i];
+      let id = map.get(val);
+      if (id === undefined) {
+        id = nextId++;
+        map.set(val, id);
+      }
+      idsA[i] = id;
+    }
+
+    for (let j = 0; j < b.length; j++) {
+      const val = b[j];
+      let id = map.get(val);
+      if (id === undefined) {
+        id = nextId++;
+        map.set(val, id);
+      }
+      idsB[j] = id;
+    }
+
+    return { idsA, idsB };
+  }
+
+  /**
+   * Myers O(ND) diff algorithm using linear-space divide-and-conquer (O(N+M) memory).
+   * Returns a list of operations: { type: 'equal'|'delete'|'insert', oldIndex, newIndex, value }.
+   *
+   * Third argument may be an equality function (legacy signature) or an options object:
+   *   { equals?: (x, y) => boolean, maxEditDistance?: number, shouldCancel?: () => boolean }
+   */
+  function myersDiff(a, b, equalsOrOptions) {
+    let customEq = null;
+    let maxEditDistance = DEFAULT_MAX_EDIT_DISTANCE;
+    let shouldCancel = null;
+
+    if (typeof equalsOrOptions === 'function') {
+      customEq = equalsOrOptions;
+    } else if (equalsOrOptions && typeof equalsOrOptions === 'object') {
+      if (typeof equalsOrOptions.equals === 'function') {
+        customEq = equalsOrOptions.equals;
+      }
+      if (typeof equalsOrOptions.maxEditDistance === 'number' && equalsOrOptions.maxEditDistance > 0) {
+        maxEditDistance = equalsOrOptions.maxEditDistance;
+      }
+      if (typeof equalsOrOptions.shouldCancel === 'function') {
+        shouldCancel = equalsOrOptions.shouldCancel;
+      }
+    }
+
     const n = a.length;
     const m = b.length;
-    const eq = equalsFn || ((x, y) => x === y);
 
     if (n === 0 && m === 0) return [];
     if (n === 0) {
@@ -52,152 +116,329 @@
       return a.map((val, i) => ({ type: 'delete', oldIndex: i, newIndex: -1, value: val }));
     }
 
-    // Trim common prefix and suffix first for speed and clean boundaries
-    let prefix = 0;
-    while (prefix < n && prefix < m && eq(a[prefix], b[prefix])) {
-      prefix++;
+    // Fast path: use integer-interned arrays when comparing with strict equality
+    let cmpA = a;
+    let cmpB = b;
+    let eq;
+    if (!customEq) {
+      const interned = internSequences(a, b);
+      cmpA = interned.idsA;
+      cmpB = interned.idsB;
+      eq = (x, y) => x === y;
+    } else {
+      eq = customEq;
     }
-
-    let suffix = 0;
-    while (
-      suffix < n - prefix &&
-      suffix < m - prefix &&
-      eq(a[n - 1 - suffix], b[m - 1 - suffix])
-    ) {
-      suffix++;
-    }
-
-    const aMid = a.slice(prefix, n - suffix);
-    const bMid = b.slice(prefix, m - suffix);
-    const nMid = aMid.length;
-    const mMid = bMid.length;
 
     const ops = [];
+    const maxScratch = Math.ceil((n + m) / 2) + 2;
+    const vf = new Int32Array(2 * maxScratch + 1);
+    const vb = new Int32Array(2 * maxScratch + 1);
 
-    for (let i = 0; i < prefix; i++) {
-      ops.push({ type: 'equal', oldIndex: i, newIndex: i, value: a[i], newValue: b[i] });
-    }
-
-    if (nMid === 0 && mMid > 0) {
-      for (let j = 0; j < mMid; j++) {
-        ops.push({ type: 'insert', oldIndex: -1, newIndex: prefix + j, value: bMid[j] });
-      }
-    } else if (mMid === 0 && nMid > 0) {
-      for (let i = 0; i < nMid; i++) {
-        ops.push({ type: 'delete', oldIndex: prefix + i, newIndex: -1, value: aMid[i] });
-      }
-    } else if (nMid > 0 && mMid > 0) {
-      const maxD = nMid + mMid;
-      // Guard against pathological huge completely-different files (> 6000 combined middle lines)
-      if (maxD > 6000) {
-        for (let i = 0; i < nMid; i++) {
-          ops.push({ type: 'delete', oldIndex: prefix + i, newIndex: -1, value: aMid[i] });
-        }
-        for (let j = 0; j < mMid; j++) {
-          ops.push({ type: 'insert', oldIndex: -1, newIndex: prefix + j, value: bMid[j] });
-        }
-      } else {
-        const midOps = runMyersCore(aMid, bMid, eq, prefix);
-        for (let k = 0; k < midOps.length; k++) {
-          ops.push(midOps[k]);
+    let checkCounter = 0;
+    function checkCancellation() {
+      if (shouldCancel) {
+        checkCounter++;
+        if ((checkCounter & 63) === 1 && shouldCancel()) {
+          throw new DiffCancelledError();
         }
       }
     }
 
-    for (let s = 0; s < suffix; s++) {
-      const i = n - suffix + s;
-      const j = m - suffix + s;
-      ops.push({ type: 'equal', oldIndex: i, newIndex: j, value: a[i], newValue: b[j] });
-    }
-
-    return ops;
-  }
-
-  function runMyersCore(a, b, eq, offset) {
-    const n = a.length;
-    const m = b.length;
-    const max = n + m;
-    const vSize = 2 * max + 1;
-    let v = new Int32Array(vSize);
-    v.fill(-1);
-    v[max + 1] = 0;
-
-    const trace = [];
-
-    for (let d = 0; d <= max; d++) {
-      trace.push(v.slice());
-      for (let k = -d; k <= d; k += 2) {
-        let x;
-        if (k === -d || (k !== d && v[max + k - 1] < v[max + k + 1])) {
-          x = v[max + k + 1];
-        } else {
-          x = v[max + k - 1] + 1;
-        }
-        let y = x - k;
-        while (x < n && y < m && eq(a[x], b[y])) {
-          x++;
-          y++;
-        }
-        v[max + k] = x;
-        if (x >= n && y >= m) {
-          return backtrackMyers(trace, a, b, max, offset);
-        }
-      }
-    }
-    return [];
-  }
-
-  function backtrackMyers(trace, a, b, max, offset) {
-    const ops = [];
-    let x = a.length;
-    let y = b.length;
-
-    for (let d = trace.length - 1; d >= 0; d--) {
-      const v = trace[d];
-      const k = x - y;
-      let prevK;
-      if (k === -d || (k !== d && v[max + k - 1] < v[max + k + 1])) {
-        prevK = k + 1;
-      } else {
-        prevK = k - 1;
-      }
-      const prevX = v[max + prevK];
-      const prevY = prevX - prevK;
-
-      while (x > prevX && y > prevY) {
-        x--;
-        y--;
+    function pushEqualRange(aStart, bStart, count) {
+      for (let i = 0; i < count; i++) {
+        const oi = aStart + i;
+        const ni = bStart + i;
         ops.push({
           type: 'equal',
-          oldIndex: offset + x,
-          newIndex: offset + y,
-          value: a[x],
-          newValue: b[y],
+          oldIndex: oi,
+          newIndex: ni,
+          value: a[oi],
+          newValue: b[ni],
         });
-      }
-
-      if (d > 0) {
-        if (x === prevX) {
-          y--;
-          ops.push({
-            type: 'insert',
-            oldIndex: -1,
-            newIndex: offset + y,
-            value: b[y],
-          });
-        } else {
-          x--;
-          ops.push({
-            type: 'delete',
-            oldIndex: offset + x,
-            newIndex: -1,
-            value: a[x],
-          });
-        }
       }
     }
 
-    ops.reverse();
+    function pushDeleteRange(aStart, count) {
+      for (let i = 0; i < count; i++) {
+        const oi = aStart + i;
+        ops.push({
+          type: 'delete',
+          oldIndex: oi,
+          newIndex: -1,
+          value: a[oi],
+        });
+      }
+    }
+
+    function pushInsertRange(bStart, count) {
+      for (let j = 0; j < count; j++) {
+        const ni = bStart + j;
+        ops.push({
+          type: 'insert',
+          oldIndex: -1,
+          newIndex: ni,
+          value: b[ni],
+        });
+      }
+    }
+
+    /**
+     * Find the middle snake for cmpA[aStart..aEnd) and cmpB[bStart..bEnd)
+     * in O((N+M)*D) time and O(N+M) space using bidirectional Myers search.
+     * Assumes common prefix and suffix have already been trimmed.
+     */
+    function findMiddleSnake(aStart, aEnd, bStart, bEnd) {
+      const nSub = aEnd - aStart;
+      const mSub = bEnd - bStart;
+      const delta = nSub - mSub;
+      const odd = (delta & 1) !== 0;
+      const maxD = Math.min(Math.ceil((nSub + mSub) / 2), Math.ceil(maxEditDistance / 2));
+      const offset = maxD + 1;
+
+      vf[offset + 1] = 0;
+      vb[offset + 1] = 0;
+
+      for (let d = 0; d <= maxD; d++) {
+        checkCancellation();
+
+        // Forward pass
+        for (let k = -d; k <= d; k += 2) {
+          let x0;
+          let prevK;
+          if (k === -d || (k !== d && vf[offset + k - 1] < vf[offset + k + 1])) {
+            prevK = k + 1;
+            x0 = vf[offset + prevK];
+          } else {
+            prevK = k - 1;
+            x0 = vf[offset + prevK];
+          }
+
+          let xStart = prevK === k - 1 ? x0 + 1 : x0;
+          let yStart = xStart - k;
+          let x = xStart;
+          let y = yStart;
+
+          if (!customEq) {
+            while (x < nSub && y < mSub && cmpA[aStart + x] === cmpB[bStart + y]) {
+              x++;
+              y++;
+            }
+          } else {
+            while (x < nSub && y < mSub && eq(cmpA[aStart + x], cmpB[bStart + y])) {
+              x++;
+              y++;
+            }
+          }
+
+          vf[offset + k] = x;
+
+          if (odd) {
+            const c = delta - k;
+            if (c >= -(d - 1) && c <= d - 1) {
+              const uBack = vb[offset + c];
+              if (x + uBack >= nSub) {
+                if (d === 0) {
+                  return {
+                    leftAEnd: aStart + xStart,
+                    leftBEnd: bStart + yStart,
+                    snakeAStart: aStart + xStart,
+                    snakeBStart: bStart + yStart,
+                    snakeLen: x - xStart,
+                    edit: null,
+                    rightAStart: aStart + x,
+                    rightBStart: bStart + y,
+                  };
+                }
+                const edit = prevK === k - 1
+                  ? { type: 'delete', oldIndex: aStart + x0, newIndex: -1, value: a[aStart + x0] }
+                  : { type: 'insert', oldIndex: -1, newIndex: bStart + (x0 - prevK), value: b[bStart + (x0 - prevK)] };
+                return {
+                  leftAEnd: aStart + x0,
+                  leftBEnd: bStart + (x0 - prevK),
+                  snakeAStart: aStart + xStart,
+                  snakeBStart: bStart + yStart,
+                  snakeLen: x - xStart,
+                  edit,
+                  rightAStart: aStart + x,
+                  rightBStart: bStart + y,
+                };
+              }
+            }
+          }
+        }
+
+        // Backward pass
+        for (let c = -d; c <= d; c += 2) {
+          let u0;
+          let prevC;
+          if (c === -d || (c !== d && vb[offset + c - 1] < vb[offset + c + 1])) {
+            prevC = c + 1;
+            u0 = vb[offset + prevC];
+          } else {
+            prevC = c - 1;
+            u0 = vb[offset + prevC];
+          }
+
+          let uStart = prevC === c - 1 ? u0 + 1 : u0;
+          let vStart = uStart - c;
+          let u = uStart;
+          let v = vStart;
+
+          if (!customEq) {
+            while (u < nSub && v < mSub && cmpA[aEnd - 1 - u] === cmpB[bEnd - 1 - v]) {
+              u++;
+              v++;
+            }
+          } else {
+            while (u < nSub && v < mSub && eq(cmpA[aEnd - 1 - u], cmpB[bEnd - 1 - v])) {
+              u++;
+              v++;
+            }
+          }
+
+          vb[offset + c] = u;
+
+          if (!odd) {
+            const k = delta - c;
+            if (k >= -d && k <= d) {
+              const xFwd = vf[offset + k];
+              if (xFwd + u >= nSub) {
+                const snakeAStart = aEnd - u;
+                const snakeBStart = bEnd - v;
+                const snakeLen = u - uStart;
+                if (d === 0) {
+                  return {
+                    leftAEnd: snakeAStart,
+                    leftBEnd: snakeBStart,
+                    snakeAStart,
+                    snakeBStart,
+                    snakeLen,
+                    edit: null,
+                    rightAStart: aEnd - u0,
+                    rightBStart: bEnd - (u0 - prevC),
+                  };
+                }
+                const edit = prevC === c - 1
+                  ? { type: 'delete', oldIndex: aEnd - uStart, newIndex: -1, value: a[aEnd - uStart] }
+                  : { type: 'insert', oldIndex: -1, newIndex: bEnd - vStart, value: b[bEnd - vStart] };
+                return {
+                  leftAEnd: snakeAStart,
+                  leftBEnd: snakeBStart,
+                  snakeAStart,
+                  snakeBStart,
+                  snakeLen,
+                  edit,
+                  rightAStart: aEnd - u0,
+                  rightBStart: bEnd - (u0 - prevC),
+                };
+              }
+            }
+          }
+        }
+      }
+
+      return null;
+    }
+
+    function diffRange(aStart, aEnd, bStart, bEnd) {
+      checkCancellation();
+
+      // Trim common prefix
+      let prefix = 0;
+      const maxPrefix = Math.min(aEnd - aStart, bEnd - bStart);
+      if (!customEq) {
+        while (prefix < maxPrefix && cmpA[aStart + prefix] === cmpB[bStart + prefix]) {
+          prefix++;
+        }
+      } else {
+        while (prefix < maxPrefix && eq(cmpA[aStart + prefix], cmpB[bStart + prefix])) {
+          prefix++;
+        }
+      }
+      if (prefix > 0) {
+        pushEqualRange(aStart, bStart, prefix);
+        aStart += prefix;
+        bStart += prefix;
+      }
+
+      // Trim common suffix
+      let suffix = 0;
+      const maxSuffix = Math.min(aEnd - aStart, bEnd - bStart);
+      if (!customEq) {
+        while (suffix < maxSuffix && cmpA[aEnd - 1 - suffix] === cmpB[bEnd - 1 - suffix]) {
+          suffix++;
+        }
+      } else {
+        while (suffix < maxSuffix && eq(cmpA[aEnd - 1 - suffix], cmpB[bEnd - 1 - suffix])) {
+          suffix++;
+        }
+      }
+      const sufAStart = aEnd - suffix;
+      const sufBStart = bEnd - suffix;
+      aEnd = sufAStart;
+      bEnd = sufBStart;
+
+      const nSub = aEnd - aStart;
+      const mSub = bEnd - bStart;
+
+      if (nSub === 0 && mSub === 0) {
+        if (suffix > 0) pushEqualRange(sufAStart, sufBStart, suffix);
+        return;
+      }
+      if (nSub === 0) {
+        pushInsertRange(bStart, mSub);
+        if (suffix > 0) pushEqualRange(sufAStart, sufBStart, suffix);
+        return;
+      }
+      if (mSub === 0) {
+        pushDeleteRange(aStart, nSub);
+        if (suffix > 0) pushEqualRange(sufAStart, sufBStart, suffix);
+        return;
+      }
+      if (nSub === 1 && mSub === 1) {
+        pushDeleteRange(aStart, 1);
+        pushInsertRange(bStart, 1);
+        if (suffix > 0) pushEqualRange(sufAStart, sufBStart, suffix);
+        return;
+      }
+
+      const mid = findMiddleSnake(aStart, aEnd, bStart, bEnd);
+      if (!mid) {
+        // Edit distance exceeded maxEditDistance; degrade gracefully for this subrange
+        pushDeleteRange(aStart, nSub);
+        pushInsertRange(bStart, mSub);
+        if (suffix > 0) pushEqualRange(sufAStart, sufBStart, suffix);
+        return;
+      }
+
+      // Recurse left
+      diffRange(aStart, mid.leftAEnd, bStart, mid.leftBEnd);
+
+      // Emit middle edit & snake in forward order:
+      // Forward overlap: edit precedes snake; backward overlap: snake precedes edit.
+      if (mid.edit && mid.leftAEnd < mid.snakeAStart || (mid.edit && mid.leftBEnd < mid.snakeBStart)) {
+        ops.push(mid.edit);
+        if (mid.snakeLen > 0) {
+          pushEqualRange(mid.snakeAStart, mid.snakeBStart, mid.snakeLen);
+        }
+      } else {
+        if (mid.snakeLen > 0) {
+          pushEqualRange(mid.snakeAStart, mid.snakeBStart, mid.snakeLen);
+        }
+        if (mid.edit) {
+          ops.push(mid.edit);
+        }
+      }
+
+      // Recurse right
+      diffRange(mid.rightAStart, aEnd, mid.rightBStart, bEnd);
+
+      if (suffix > 0) {
+        pushEqualRange(sufAStart, sufBStart, suffix);
+      }
+    }
+
+    diffRange(0, n, 0, m);
     return ops;
   }
 
@@ -213,19 +454,19 @@
    * Compute word-level diff segments for a modified line pair.
    * Returns { left: [{ text, changed }], right: [{ text, changed }] }
    */
-  function computeWordDiff(oldLine, newLine) {
+  function computeWordDiff(oldLine, newLine, options) {
     const tokensA = tokenizeLine(oldLine);
     const tokensB = tokenizeLine(newLine);
 
     // If lines are huge, skip fine-grained word diff to stay responsive
-    if (tokensA.length + tokensB.length > 600) {
+    if (tokensA.length + tokensB.length > DEFAULT_WORD_DIFF_TOKEN_LIMIT) {
       return {
         left: [{ text: oldLine, changed: true }],
         right: [{ text: newLine, changed: true }],
       };
     }
 
-    const ops = myersDiff(tokensA, tokensB);
+    const ops = myersDiff(tokensA, tokensB, options && options.shouldCancel ? { shouldCancel: options.shouldCancel } : undefined);
     const left = [];
     const right = [];
 
@@ -263,6 +504,8 @@
         ignoreWhitespace: false,
         ignoreCase: false,
         wordDiff: true,
+        maxEditDistance: DEFAULT_MAX_EDIT_DISTANCE,
+        shouldCancel: null,
       },
       options || {}
     );
@@ -270,10 +513,14 @@
     const linesA = splitLines(textA);
     const linesB = splitLines(textB);
 
-    const normA = linesA.map((l) => normalizeLine(l, opts));
-    const normB = linesB.map((l) => normalizeLine(l, opts));
+    const needsNorm = opts.ignoreWhitespace || opts.ignoreCase;
+    const normA = needsNorm ? linesA.map((l) => normalizeLine(l, opts)) : linesA;
+    const normB = needsNorm ? linesB.map((l) => normalizeLine(l, opts)) : linesB;
 
-    const ops = myersDiff(normA, normB);
+    const ops = myersDiff(normA, normB, {
+      maxEditDistance: opts.maxEditDistance,
+      shouldCancel: opts.shouldCancel,
+    });
 
     const rows = [];
     const stats = {
@@ -320,9 +567,12 @@
         const pairedCount = Math.min(deletes.length, inserts.length);
 
         for (let p = 0; p < pairedCount; p++) {
+          if (opts.shouldCancel && (p & 63) === 0 && opts.shouldCancel()) {
+            throw new DiffCancelledError();
+          }
           const oldText = linesA[deletes[p].oldIndex];
           const newText = linesB[inserts[p].newIndex];
-          const wordResult = opts.wordDiff ? computeWordDiff(oldText, newText) : null;
+          const wordResult = opts.wordDiff ? computeWordDiff(oldText, newText, opts) : null;
 
           rows.push({
             type: 'modified',
@@ -515,12 +765,161 @@
     return header + hunks.join('\n') + '\n';
   }
 
+  /**
+   * Apply a unified diff (.patch) generated by generateUnifiedPatch (or standard unified diffs)
+   * to source text. Supports { reverse: boolean } to invert patch application.
+   * Throws an Error on malformed or mismatched patches.
+   */
+  function applyUnifiedPatch(sourceText, patchText, options) {
+    if (typeof sourceText !== 'string' || typeof patchText !== 'string') {
+      throw new Error('Invalid input: sourceText and patchText must be strings');
+    }
+    const reverse = Boolean(options && options.reverse);
+    const normalizedPatch = patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const patchLines = normalizedPatch.split('\n');
+    if (patchLines.length > 0 && patchLines[patchLines.length - 1] === '') {
+      patchLines.pop();
+    }
+
+    if (patchLines.length === 0) {
+      throw new Error('Invalid patch: empty patch');
+    }
+
+    const hunks = [];
+    let i = 0;
+    let sawNoDiffMarker = false;
+    let sawFileHeader = false;
+
+    while (i < patchLines.length) {
+      const line = patchLines[i];
+      if (line.startsWith('--- ') || line.startsWith('+++ ')) {
+        sawFileHeader = true;
+        i++;
+        continue;
+      }
+      if (line === '@@ No differences found @@') {
+        sawNoDiffMarker = true;
+        i++;
+        continue;
+      }
+      if (line.startsWith('@@ ')) {
+        const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+        if (!match) {
+          throw new Error(`Invalid hunk header: ${line}`);
+        }
+        const oldStart = parseInt(match[1], 10);
+        const oldCount = match[2] !== undefined ? parseInt(match[2], 10) : 1;
+        const newStart = parseInt(match[3], 10);
+        const newCount = match[4] !== undefined ? parseInt(match[4], 10) : 1;
+        i++;
+
+        const hunkOps = [];
+        let seenOld = 0;
+        let seenNew = 0;
+
+        while (i < patchLines.length && !patchLines[i].startsWith('@@ ')) {
+          const opLine = patchLines[i];
+          if (opLine === '\\ No newline at end of file') {
+            i++;
+            continue;
+          }
+          if (opLine.length === 0) {
+            throw new Error('Invalid patch: unexpected empty line inside hunk');
+          }
+          const prefix = opLine[0];
+          const text = opLine.slice(1);
+          if (prefix === ' ') {
+            seenOld++;
+            seenNew++;
+            hunkOps.push({ op: ' ', text });
+          } else if (prefix === '-') {
+            seenOld++;
+            hunkOps.push({ op: reverse ? '+' : '-', text });
+          } else if (prefix === '+') {
+            seenNew++;
+            hunkOps.push({ op: reverse ? '-' : '+', text });
+          } else if (opLine.startsWith('--- ') || opLine.startsWith('+++ ')) {
+            break;
+          } else {
+            throw new Error(`Invalid patch line prefix: ${prefix}`);
+          }
+          i++;
+          if (seenOld === oldCount && seenNew === newCount) {
+            break;
+          }
+        }
+
+        if (seenOld !== oldCount || seenNew !== newCount) {
+          throw new Error(
+            `Hunk line count mismatch: expected -${oldCount} +${newCount}, got -${seenOld} +${seenNew}`
+          );
+        }
+
+        hunks.push({
+          start: reverse ? newStart : oldStart,
+          count: reverse ? newCount : oldCount,
+          ops: hunkOps,
+        });
+      } else {
+        throw new Error(`Unexpected patch content: ${line}`);
+      }
+    }
+
+    if (hunks.length === 0) {
+      if (sawNoDiffMarker && sawFileHeader) {
+        return splitLines(sourceText).join('\n');
+      }
+      throw new Error('Invalid patch: no hunks found');
+    }
+
+    const srcLines = splitLines(sourceText);
+    const outLines = [];
+    let srcCursor = 0;
+
+    for (let h = 0; h < hunks.length; h++) {
+      const hunk = hunks[h];
+      const targetIndex = hunk.count === 0 ? hunk.start : hunk.start - 1;
+      if (targetIndex < srcCursor || targetIndex > srcLines.length) {
+        throw new Error(`Hunk start out of range: ${hunk.start}`);
+      }
+
+      while (srcCursor < targetIndex) {
+        outLines.push(srcLines[srcCursor++]);
+      }
+
+      for (let k = 0; k < hunk.ops.length; k++) {
+        const entry = hunk.ops[k];
+        if (entry.op === ' ') {
+          if (srcCursor >= srcLines.length || srcLines[srcCursor] !== entry.text) {
+            throw new Error(`Context mismatch at source line ${srcCursor + 1}`);
+          }
+          outLines.push(srcLines[srcCursor++]);
+        } else if (entry.op === '-') {
+          if (srcCursor >= srcLines.length || srcLines[srcCursor] !== entry.text) {
+            throw new Error(`Delete mismatch at source line ${srcCursor + 1}`);
+          }
+          srcCursor++;
+        } else if (entry.op === '+') {
+          outLines.push(entry.text);
+        }
+      }
+    }
+
+    while (srcCursor < srcLines.length) {
+      outLines.push(srcLines[srcCursor++]);
+    }
+
+    return outLines.join('\n');
+  }
+
   return {
+    DiffCancelledError,
     splitLines,
     myersDiff,
     computeWordDiff,
     buildDiffRows,
     collapseUnchangedRows,
     generateUnifiedPatch,
+    applyUnifiedPatch,
   };
 }));
