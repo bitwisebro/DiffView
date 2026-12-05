@@ -5,7 +5,11 @@
 (function () {
   'use strict';
 
-  // State
+  const THEME_ICONS = {
+    light: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+    dark: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  };
+
   const state = {
     fileAName: 'original.txt',
     fileBName: 'modified.txt',
@@ -23,16 +27,14 @@
     expandedFolds: new Set(),
     currentChangeIndex: -1,
     searchQuery: '',
-    theme: localStorage.getItem('diffview_theme') || 'dark',
+    theme: localStorage.getItem('diffview_theme') || 'light',
   };
 
-  // DOM Elements
   const el = {
-    // Theme
     themeToggleBtn: document.getElementById('themeToggleBtn'),
     themeIcon: document.getElementById('themeIcon'),
+    themeColorMeta: document.getElementById('themeColorMeta'),
 
-    // Input panels
     textareaA: document.getElementById('textareaA'),
     textareaB: document.getElementById('textareaB'),
     dropzoneA: document.getElementById('dropzoneA'),
@@ -50,7 +52,6 @@
     btnPasteB: document.getElementById('btnPasteB'),
     btnCopyB: document.getElementById('btnCopyB'),
 
-    // Top actions
     sampleSelect: document.getElementById('sampleSelect'),
     btnSwap: document.getElementById('btnSwap'),
     btnClear: document.getElementById('btnClear'),
@@ -59,7 +60,6 @@
     toggleInputsBtn: document.getElementById('toggleInputsBtn'),
     inputsGrid: document.getElementById('inputsGrid'),
 
-    // Toolbar
     btnViewSplit: document.getElementById('btnViewSplit'),
     btnViewUnified: document.getElementById('btnViewUnified'),
     chkCollapse: document.getElementById('chkCollapse'),
@@ -75,35 +75,30 @@
     changeCounter: document.getElementById('changeCounter'),
     searchInput: document.getElementById('searchInput'),
 
-    // Exports
     btnShareLink: document.getElementById('btnShareLink'),
     btnCopyPatch: document.getElementById('btnCopyPatch'),
     btnDownloadPatch: document.getElementById('btnDownloadPatch'),
     btnDownloadReport: document.getElementById('btnDownloadReport'),
 
-    // Stats
     statAdded: document.getElementById('statAdded'),
     statRemoved: document.getElementById('statRemoved'),
     statModified: document.getElementById('statModified'),
     statUnchanged: document.getElementById('statUnchanged'),
     statSummaryText: document.getElementById('statSummaryText'),
 
-    // Viewport
     diffViewport: document.getElementById('diffViewport'),
     diffContainer: document.getElementById('diffContainer'),
     diffMinimap: document.getElementById('diffMinimap'),
     toastContainer: document.getElementById('toastContainer'),
   };
 
-  // Initialize
+  let lastDiffResult = null;
+
   function init() {
     applyTheme(state.theme);
     if (window.innerWidth <= 640) {
       state.viewMode = 'unified';
-      el.btnViewUnified.classList.add('active');
-      el.btnViewUnified.setAttribute('aria-pressed', 'true');
-      el.btnViewSplit.classList.remove('active');
-      el.btnViewSplit.setAttribute('aria-pressed', 'false');
+      syncViewToggleButtons('unified');
     }
     bindEvents();
     registerServiceWorker();
@@ -112,27 +107,41 @@
       return;
     }
 
-    // Start with empty inputs so users can paste or drop files immediately
     updateFileLabels();
     renderDiff();
   }
 
   function applyTheme(theme) {
-    state.theme = theme;
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('diffview_theme', theme);
+    const resolved = theme === 'dark' ? 'dark' : 'light';
+    state.theme = resolved;
+    document.documentElement.setAttribute('data-theme', resolved);
+    localStorage.setItem('diffview_theme', resolved);
+
     if (el.themeIcon) {
-      el.themeIcon.textContent = theme === 'light' ? '🌙' : '☀️';
+      el.themeIcon.innerHTML = THEME_ICONS[resolved];
+    }
+    if (el.themeToggleBtn) {
+      el.themeToggleBtn.setAttribute(
+        'aria-label',
+        resolved === 'light' ? 'Switch to dark theme' : 'Switch to light theme'
+      );
+    }
+    if (el.themeColorMeta) {
+      el.themeColorMeta.setAttribute('content', resolved === 'light' ? '#f5f4f0' : '#141413');
     }
   }
 
+  function getScrollBehavior() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'auto'
+      : 'smooth';
+  }
+
   function bindEvents() {
-    // Theme toggle
     el.themeToggleBtn.addEventListener('click', () => {
       applyTheme(state.theme === 'light' ? 'dark' : 'light');
     });
 
-    // Text area inputs
     let debounceTimer;
     function onTextChange() {
       state.textA = el.textareaA.value;
@@ -146,7 +155,6 @@
     el.textareaA.addEventListener('input', onTextChange);
     el.textareaB.addEventListener('input', onTextChange);
 
-    // Browse, Paste, Copy buttons
     el.btnBrowseA.addEventListener('click', () => el.fileInputA.click());
     el.btnBrowseB.addEventListener('click', () => el.fileInputB.click());
 
@@ -158,45 +166,32 @@
     el.fileInputA.addEventListener('change', (e) => handleFileSelect(e, 'A'));
     el.fileInputB.addEventListener('change', (e) => handleFileSelect(e, 'B'));
 
-    // Drag and Drop
     setupDropzone(el.dropzoneA, 'A');
     setupDropzone(el.dropzoneB, 'B');
 
-    // Sample selection
     el.sampleSelect.addEventListener('change', (e) => {
       if (e.target.value) {
         loadSample(e.target.value);
       }
     });
 
-    // Swap files
     el.btnSwap.addEventListener('click', swapFiles);
-
-    // Clear
     el.btnClear.addEventListener('click', clearFiles);
 
-    // Format JSON & Sort Lines
-    if (el.btnFormatJson) {
-      el.btnFormatJson.addEventListener('click', formatBothJson);
-    }
-    if (el.btnSortLines) {
-      el.btnSortLines.addEventListener('click', sortBothLines);
-    }
+    if (el.btnFormatJson) el.btnFormatJson.addEventListener('click', formatBothJson);
+    if (el.btnSortLines) el.btnSortLines.addEventListener('click', sortBothLines);
 
-    // Toggle Input Collapsing to maximize diff reading space
     let inputsVisible = true;
     el.toggleInputsBtn.addEventListener('click', () => {
       inputsVisible = !inputsVisible;
-      el.inputsGrid.style.display = inputsVisible ? 'grid' : 'none';
+      el.inputsGrid.classList.toggle('is-collapsed', !inputsVisible);
       el.toggleInputsBtn.setAttribute('aria-expanded', String(inputsVisible));
-      el.toggleInputsBtn.textContent = inputsVisible ? 'Hide Input Panels ▲' : 'Show Input Panels ▼';
+      el.toggleInputsBtn.textContent = inputsVisible ? 'Hide inputs' : 'Show inputs';
     });
 
-    // View Mode toggles
     el.btnViewSplit.addEventListener('click', () => setViewMode('split'));
     el.btnViewUnified.addEventListener('click', () => setViewMode('unified'));
 
-    // Checkboxes
     el.chkCollapse.addEventListener('change', (e) => {
       state.collapseUnchanged = e.target.checked;
       state.expandedFolds.clear();
@@ -246,7 +241,7 @@
         const rows = targetEl.querySelectorAll('tr');
         const idx = Math.min(rows.length - 1, Math.floor(ratio * rows.length));
         if (rows[idx]) {
-          rows[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+          rows[idx].scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
         }
       });
     }
@@ -256,28 +251,21 @@
       renderDiff();
     });
 
-    // Change navigation
     el.btnPrevChange.addEventListener('click', () => navigateChange(-1));
     el.btnNextChange.addEventListener('click', () => navigateChange(1));
 
-    // Search inside diff
     el.searchInput.addEventListener('input', (e) => {
       state.searchQuery = e.target.value.trim().toLowerCase();
       applySearchHighlight();
     });
 
-    // Export buttons
-    if (el.btnShareLink) {
-      el.btnShareLink.addEventListener('click', copyShareLink);
-    }
+    if (el.btnShareLink) el.btnShareLink.addEventListener('click', copyShareLink);
     el.btnCopyPatch.addEventListener('click', copyPatchToClipboard);
     el.btnDownloadPatch.addEventListener('click', downloadPatchFile);
     el.btnDownloadReport.addEventListener('click', downloadHtmlReport);
 
-    // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      // Don't intercept when user is actively typing in textareas or search
-      if (['TEXTAREA', 'INPUT'].includes(e.target.tagName)) {
+      if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName)) {
         if (e.key === 'Escape') {
           e.target.blur();
         }
@@ -331,7 +319,20 @@
     }
   }
 
+  function renderLoadingSkeleton() {
+    if (el.diffMinimap) el.diffMinimap.innerHTML = '';
+    el.diffContainer.innerHTML = `
+      <div class="skeleton-diff" aria-label="Loading file contents">
+        <div class="skeleton-line w-60"></div>
+        <div class="skeleton-line w-85"></div>
+        <div class="skeleton-line w-45"></div>
+        <div class="skeleton-line w-75"></div>
+      </div>
+    `;
+  }
+
   function readFile(file, side) {
+    renderLoadingSkeleton();
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target.result;
@@ -349,6 +350,7 @@
       showToast(`Loaded ${file.name}`);
     };
     reader.onerror = () => {
+      renderEmptyState('Unable to read file', `Could not read ${file.name}. Verify the file is accessible plain text.`);
       showToast(`Error reading ${file.name}`);
     };
     reader.readAsText(file);
@@ -384,9 +386,12 @@
     state.textB = sample.textB;
     el.textareaA.value = sample.textA;
     el.textareaB.value = sample.textB;
+    if (el.sampleSelect) {
+      el.sampleSelect.value = key;
+    }
     updateFileLabels();
     renderDiff();
-    showToast(`Loaded "${sample.name}" sample`);
+    showToast(`Loaded ${sample.name} sample`);
   }
 
   function swapFiles() {
@@ -418,21 +423,22 @@
       }
       updateFileLabels();
       renderDiff();
-      showToast(`Pasted clipboard into File ${side}`);
+      showToast(`Pasted clipboard into ${side === 'A' ? 'Original' : 'Modified'}`);
     } catch {
-      showToast('Clipboard read blocked — press Ctrl+V inside the box');
+      showToast('Clipboard read blocked. Press Ctrl+V inside the box.');
       (side === 'A' ? el.textareaA : el.textareaB).focus();
     }
   }
 
   function copySideText(side) {
     const text = side === 'A' ? state.textA : state.textB;
+    const label = side === 'A' ? 'Original' : 'Modified';
     if (!text) {
-      showToast(`File ${side} is empty`);
+      showToast(`${label} input is empty`);
       return;
     }
     navigator.clipboard.writeText(text).then(
-      () => showToast(`Copied File ${side} to clipboard`),
+      () => showToast(`Copied ${label} text to clipboard`),
       () => showToast('Failed to copy to clipboard')
     );
   }
@@ -444,24 +450,25 @@
     state.textB = '';
     el.textareaA.value = '';
     el.textareaB.value = '';
+    if (el.sampleSelect) {
+      el.sampleSelect.selectedIndex = 0;
+    }
     updateFileLabels();
     renderDiff();
     showToast('Cleared inputs');
   }
 
+  function syncViewToggleButtons(mode) {
+    const isSplit = mode === 'split';
+    el.btnViewSplit.classList.toggle('active', isSplit);
+    el.btnViewSplit.setAttribute('aria-pressed', String(isSplit));
+    el.btnViewUnified.classList.toggle('active', !isSplit);
+    el.btnViewUnified.setAttribute('aria-pressed', String(!isSplit));
+  }
+
   function setViewMode(mode) {
     state.viewMode = mode;
-    if (mode === 'split') {
-      el.btnViewSplit.classList.add('active');
-      el.btnViewSplit.setAttribute('aria-pressed', 'true');
-      el.btnViewUnified.classList.remove('active');
-      el.btnViewUnified.setAttribute('aria-pressed', 'false');
-    } else {
-      el.btnViewUnified.classList.add('active');
-      el.btnViewUnified.setAttribute('aria-pressed', 'true');
-      el.btnViewSplit.classList.remove('active');
-      el.btnViewSplit.setAttribute('aria-pressed', 'false');
-    }
+    syncViewToggleButtons(mode);
     renderDiff();
   }
 
@@ -486,7 +493,7 @@
         showToast('Nothing to format');
       }
     } catch {
-      showToast('Invalid JSON detected — unable to format');
+      showToast('Invalid JSON detected. Unable to format.');
     }
   }
 
@@ -523,13 +530,13 @@
       }
       const encoded = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       if (encoded.length > 16000) {
-        showToast('Diff is too large for a URL link — use .patch export instead');
+        showToast('Diff is too large for a URL link. Use .patch export instead.');
         return;
       }
       const url = `${window.location.origin}${window.location.pathname}#share=${encoded}`;
       history.replaceState(null, '', `#share=${encoded}`);
       navigator.clipboard.writeText(url).then(
-        () => showToast('Shareable link copied to clipboard!'),
+        () => showToast('Shareable link copied to clipboard'),
         () => showToast('Updated URL hash (clipboard blocked)')
       );
     } catch {
@@ -564,11 +571,11 @@
     }
   }
 
-  /**
-   * Escape HTML to safely render source code
-   */
   function escapeHtml(str) {
     if (str === null || str === undefined) return '';
+    if (window.SyntaxHighlight && window.SyntaxHighlight.escapeHtml) {
+      return window.SyntaxHighlight.escapeHtml(str);
+    }
     return str
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -577,9 +584,6 @@
       .replace(/'/g, '&#39;');
   }
 
-  /**
-   * Render word-diff segments with semantic <del>/<ins> tags for accessibility
-   */
   function renderSegments(segments, changedClass) {
     if (!segments || segments.length === 0) return '';
     const tag = changedClass === 'word-changed-del' ? 'del' : 'ins';
@@ -591,17 +595,15 @@
       .join('');
   }
 
-  /**
-   * Main Render function
-   */
-  let lastDiffResult = null;
-
   function renderDiff() {
     state.currentChangeIndex = -1;
 
-    // Both files empty
     if (!state.textA && !state.textB) {
-      renderEmptyState('No files or text provided', 'Paste text above or drop two files to compare differences.');
+      renderEmptyState(
+        'No files or text provided',
+        'Paste text above, drop two files, or load a sample to inspect differences.',
+        true
+      );
       updateStats({ added: 0, removed: 0, modified: 0, unchanged: 0 }, 0);
       return;
     }
@@ -616,7 +618,7 @@
     updateStats(diffResult.stats, diffResult.changeCount);
 
     if (state.textA === state.textB) {
-      renderEmptyState('Files are identical', 'Zero differences detected between the two files.');
+      renderEmptyState('Files are identical', 'Zero differences detected between the two inputs.', false);
       return;
     }
 
@@ -658,15 +660,30 @@
     el.changeCounter.textContent = changeCount > 0 ? `0 of ${changeCount}` : '0 changes';
   }
 
-  function renderEmptyState(title, subtitle) {
+  function renderEmptyState(title, subtitle, showSampleActions) {
     if (el.diffMinimap) el.diffMinimap.innerHTML = '';
+    const sampleActionsHtml = showSampleActions
+      ? `<div class="empty-state-actions">
+           <button type="button" class="btn btn-sm" data-empty-sample="javascript">Try JavaScript sample</button>
+           <button type="button" class="btn btn-sm" data-empty-sample="json">Try JSON sample</button>
+         </div>`
+      : '';
+
     el.diffContainer.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">📋</div>
         <div class="empty-state-title">${escapeHtml(title)}</div>
         <div class="empty-state-subtitle">${escapeHtml(subtitle)}</div>
+        ${sampleActionsHtml}
       </div>
     `;
+
+    if (showSampleActions) {
+      el.diffContainer.querySelectorAll('[data-empty-sample]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          loadSample(btn.getAttribute('data-empty-sample'));
+        });
+      });
+    }
   }
 
   function registerServiceWorker() {
@@ -767,7 +784,7 @@
     el.textareaB.value = state.textB;
     updateFileLabels();
     renderDiff();
-    showToast(direction === 'AtoB' ? 'Merged change to Modified (B)' : 'Merged change to Original (A)');
+    showToast(direction === 'AtoB' ? 'Merged change to Modified' : 'Merged change to Original');
   }
 
   function undoLastMerge() {
@@ -796,9 +813,16 @@
     });
   }
 
-  /**
-   * Render Side-by-Side (Split) View
-   */
+  function renderFoldRowHtml(item, colSpan) {
+    return `
+      <tr class="diff-fold-row" data-fold-id="${item.foldId}" tabindex="0" role="button" aria-label="Expand ${item.count} unchanged lines, lines ${item.startIndex + 1} to ${item.endIndex}">
+        <td colspan="${colSpan}" class="diff-fold-cell">
+          Expand ${item.count} unchanged lines (lines ${item.startIndex + 1} to ${item.endIndex})
+        </td>
+      </tr>
+    `;
+  }
+
   function renderSplitView(items) {
     const lang = getActiveLanguage();
     const seenGroups = new Set();
@@ -818,13 +842,7 @@
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (item.kind === 'fold') {
-        html += `
-          <tr class="diff-fold-row" data-fold-id="${item.foldId}" tabindex="0" role="button" aria-label="Expand ${item.count} unchanged lines, lines ${item.startIndex + 1} to ${item.endIndex}">
-            <td colspan="6" class="diff-fold-cell">
-              ↕ Expand ${item.count} unchanged lines (lines ${item.startIndex + 1}–${item.endIndex})
-            </td>
-          </tr>
-        `;
+        html += renderFoldRowHtml(item, 6);
         continue;
       }
 
@@ -835,13 +853,10 @@
       else if (r.type === 'removed') rowClass += ' row-removed';
       else if (r.type === 'modified') rowClass += ' row-modified';
 
-      // Left column content
-      let leftGutter = r.oldLineNum !== null ? r.oldLineNum : '';
-      let leftSign = r.type === 'removed' || r.type === 'modified' ? '-' : '';
+      const leftGutter = r.oldLineNum !== null ? r.oldLineNum : '';
+      const leftSign = r.type === 'removed' || r.type === 'modified' ? '-' : '';
       let leftCode = '';
-      if (r.type === 'equal') {
-        leftCode = highlightSyntax(r.oldText, lang);
-      } else if (r.type === 'removed') {
+      if (r.type === 'equal' || r.type === 'removed') {
         leftCode = highlightSyntax(r.oldText, lang);
       } else if (r.type === 'modified') {
         leftCode = r.leftSegments
@@ -849,13 +864,10 @@
           : highlightSyntax(r.oldText, lang);
       }
 
-      // Right column content
-      let rightGutter = r.newLineNum !== null ? r.newLineNum : '';
-      let rightSign = r.type === 'added' || r.type === 'modified' ? '+' : '';
+      const rightGutter = r.newLineNum !== null ? r.newLineNum : '';
+      const rightSign = r.type === 'added' || r.type === 'modified' ? '+' : '';
       let rightCode = '';
-      if (r.type === 'equal') {
-        rightCode = highlightSyntax(r.newText, lang);
-      } else if (r.type === 'added') {
+      if (r.type === 'equal' || r.type === 'added') {
         rightCode = highlightSyntax(r.newText, lang);
       } else if (r.type === 'modified') {
         rightCode = r.rightSegments
@@ -867,8 +879,8 @@
       if (r.changeGroupId !== null && !seenGroups.has(r.changeGroupId)) {
         seenGroups.add(r.changeGroupId);
         mergeHtml = `<span class="merge-actions">` +
-          `<button class="merge-btn" type="button" data-group="${r.changeGroupId}" data-dir="AtoB" title="Apply File A change to File B" aria-label="Apply change block ${r.changeGroupId + 1} from A to B">→</button>` +
-          `<button class="merge-btn" type="button" data-group="${r.changeGroupId}" data-dir="BtoA" title="Apply File B change to File A" aria-label="Apply change block ${r.changeGroupId + 1} from B to A">←</button>` +
+          `<button class="merge-btn" type="button" data-group="${r.changeGroupId}" data-dir="AtoB" title="Apply Original change to Modified" aria-label="Apply change block ${r.changeGroupId + 1} from Original to Modified">&rarr;</button>` +
+          `<button class="merge-btn" type="button" data-group="${r.changeGroupId}" data-dir="BtoA" title="Apply Modified change to Original" aria-label="Apply change block ${r.changeGroupId + 1} from Modified to Original">&larr;</button>` +
           `</span>`;
       }
 
@@ -897,9 +909,6 @@
     bindMergeButtons();
   }
 
-  /**
-   * Render Unified (Inline) View
-   */
   function renderUnifiedView(items) {
     const lang = getActiveLanguage();
     let html = `
@@ -916,13 +925,7 @@
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (item.kind === 'fold') {
-        html += `
-          <tr class="diff-fold-row" data-fold-id="${item.foldId}" tabindex="0" role="button" aria-label="Expand ${item.count} unchanged lines, lines ${item.startIndex + 1} to ${item.endIndex}">
-            <td colspan="4" class="diff-fold-cell">
-              ↕ Expand ${item.count} unchanged lines (lines ${item.startIndex + 1}–${item.endIndex})
-            </td>
-          </tr>
-        `;
+        html += renderFoldRowHtml(item, 4);
         continue;
       }
 
@@ -957,7 +960,6 @@
           </tr>
         `;
       } else if (r.type === 'modified') {
-        // Red line followed by Green line
         const leftCode = r.leftSegments
           ? renderSegments(r.leftSegments, 'word-changed-del')
           : highlightSyntax(r.oldText, lang);
@@ -1007,9 +1009,6 @@
     });
   }
 
-  /**
-   * Navigate between changes
-   */
   function navigateChange(direction) {
     if (!lastDiffResult || lastDiffResult.changeCount === 0) return;
     const total = lastDiffResult.changeCount;
@@ -1022,23 +1021,18 @@
 
     el.changeCounter.textContent = `${state.currentChangeIndex + 1} of ${total}`;
 
-    // Clear previous focus highlight
     const prevFocus = el.diffContainer.querySelectorAll('.current-change-focus');
     prevFocus.forEach((node) => node.classList.remove('current-change-focus'));
 
-    // Find rows matching changeGroupId
     const matchingRows = el.diffContainer.querySelectorAll(
       `[data-change-group="${state.currentChangeIndex}"]`
     );
     if (matchingRows.length > 0) {
       matchingRows.forEach((r) => r.classList.add('current-change-focus'));
-      matchingRows[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      matchingRows[0].scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
     }
   }
 
-  /**
-   * Search / Find highlighting
-   */
   function applySearchHighlight() {
     const query = state.searchQuery;
     const codeCells = el.diffContainer.querySelectorAll('.diff-code');
@@ -1082,9 +1076,6 @@
     }
   }
 
-  /**
-   * Export & Copy Utilities
-   */
   function copyPatchToClipboard() {
     const patch = DiffEngine.generateUnifiedPatch(
       state.fileAName,
@@ -1094,7 +1085,7 @@
       { ignoreWhitespace: state.ignoreWhitespace, ignoreCase: state.ignoreCase }
     );
     navigator.clipboard.writeText(patch).then(
-      () => showToast('Unified diff copied to clipboard!'),
+      () => showToast('Unified diff copied to clipboard'),
       () => showToast('Failed to copy to clipboard')
     );
   }
@@ -1125,19 +1116,24 @@
   <meta charset="UTF-8">
   <title>Diff Report: ${escapeHtml(state.fileAName)} vs ${escapeHtml(state.fileBName)}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; padding: 24px; }
-    [data-theme="light"] body { background: #fff; color: #1f2328; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; background: #f5f4f0; color: #181715; padding: 24px; }
+    [data-theme="dark"] body { background: #141413; color: #eae7e1; }
     h1 { font-size: 20px; margin-bottom: 8px; }
-    .meta { font-size: 13px; color: #8b949e; margin-bottom: 20px; }
-    table { width: 100%; border-collapse: collapse; font-family: monospace; font-size: 13px; }
-    .diff-gutter { padding: 2px 8px; color: #6e7681; text-align: right; user-select: none; border-right: 1px solid #30363d; }
+    .meta { font-size: 13px; color: #57534e; margin-bottom: 20px; }
+    [data-theme="dark"] .meta { color: #aba59b; }
+    table { width: 100%; border-collapse: collapse; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+    .diff-gutter { padding: 2px 8px; color: #6e6962; text-align: right; user-select: none; border-right: 1px solid #e2dfd7; }
     .diff-sign { padding: 2px 4px; text-align: center; }
-    .diff-code { padding: 2px 8px; white-space: pre-wrap; word-break: break-all; }
-    .row-added { background: rgba(46, 160, 67, 0.18); }
-    .row-removed { background: rgba(248, 81, 73, 0.18); }
-    .row-modified { background: rgba(210, 153, 34, 0.15); }
-    .word-changed-del { background: rgba(248, 81, 73, 0.5); }
-    .word-changed-add { background: rgba(46, 160, 67, 0.5); }
+    .diff-code { padding: 2px 8px; white-space: pre-wrap; overflow-wrap: break-word; }
+    .row-added { background: #e9f5ec; }
+    .row-removed { background: #fceceb; }
+    .row-modified { background: #faf4e1; }
+    [data-theme="dark"] .row-added { background: rgba(46, 160, 67, 0.14); }
+    [data-theme="dark"] .row-removed { background: rgba(229, 83, 75, 0.15); }
+    [data-theme="dark"] .row-modified { background: rgba(210, 153, 34, 0.13); }
+    .word-changed-del { background: #f7c7c3; text-decoration: none; }
+    .word-changed-add { background: #bce4c6; text-decoration: none; }
+    .merge-actions { display: none; }
   </style>
 </head>
 <body>
@@ -1153,14 +1149,21 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `diff_report.html`;
+    a.download = 'diff_report.html';
     a.click();
     URL.revokeObjectURL(url);
     showToast('Downloaded standalone HTML diff report');
   }
 
+  let toastTimer = null;
+
   function showToast(message) {
     if (!el.toastContainer) return;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+    }
+    el.toastContainer.innerHTML = '';
+
     const toast = document.createElement('div');
     toast.className = 'toast';
     toast.textContent = message;
@@ -1170,13 +1173,14 @@
       toast.classList.add('show');
     });
 
-    setTimeout(() => {
+    toastTimer = setTimeout(() => {
       toast.classList.remove('show');
-      setTimeout(() => toast.remove(), 250);
+      setTimeout(() => {
+        if (toast.parentNode) toast.remove();
+      }, 200);
     }, 2500);
   }
 
-  // Launch when ready
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve('.');
+const SCRATCH_DIR = process.env.DIFFVIEW_SCREENSHOT_DIR || '';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -42,21 +43,27 @@ async function runTests() {
   const errors = [];
 
   try {
-    // 1. Desktop Viewport Tests
+    // 1. Desktop Viewport Tests (1280x800)
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('response', (res) => {
+      if (res.status() >= 400) errors.push(`HTTP ${res.status()}: ${res.url()}`);
+    });
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
     await page.goto(url, { waitUntil: 'networkidle' });
 
-    // Test 1: Starts empty (not prefilled)
+    // Test 1: Default warm neutral light theme + empty initial state
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light', 'Default theme should be light');
+    const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assert.notEqual(bodyBg, 'rgb(255, 255, 255)', 'Page background should not be pure white');
     assert.equal(await page.locator('#textareaA').inputValue(), '', 'textareaA should start empty');
     assert.equal(await page.locator('#textareaB').inputValue(), '', 'textareaB should start empty');
     assert.ok((await page.locator('#diffContainer').textContent()).includes('No files or text provided'));
-    console.log('✓ Test 1: Empty initial state verified');
+    console.log('PASS Test 1: Default warm neutral theme and empty initial state verified');
 
     // Test 2: Live diff on typing/pasting + word diff + syntax highlight + minimap
     await page.fill('#textareaA', 'const port = 3000;\nconst env = "dev";');
@@ -68,7 +75,7 @@ async function runTests() {
     assert.ok((await page.locator('del.word-changed-del').count()) >= 2, 'Word-level <del> tags expected');
     assert.ok((await page.locator('ins.word-changed-add').count()) >= 2, 'Word-level <ins> tags expected');
     assert.ok((await page.locator('#diffMinimap .minimap-tick').count()) >= 3, 'Minimap ticks expected');
-    console.log('✓ Test 2: Live diff, word-level <del>/<ins>, and minimap verified');
+    console.log('PASS Test 2: Live diff, word-level <del>/<ins>, and minimap verified');
 
     // Test 3: Hunk Merge (A -> B) & Undo Merge
     await page.locator('.merge-btn[data-dir="AtoB"]').first().click();
@@ -80,7 +87,7 @@ async function runTests() {
     await page.click('#btnUndoMerge');
     await page.waitForTimeout(100);
     assert.ok((await page.locator('#textareaB').inputValue()).includes('const port = 8080;'), 'Undo should restore textareaB');
-    console.log('✓ Test 3: Hunk merge and Undo Merge verified');
+    console.log('PASS Test 3: Hunk merge and Undo Merge verified');
 
     // Test 4: Format JSON
     await page.fill('#textareaA', '{"b":2,"a":1}');
@@ -88,7 +95,7 @@ async function runTests() {
     await page.click('#btnFormatJson');
     await page.waitForTimeout(150);
     assert.ok((await page.locator('#textareaA').inputValue()).includes('\n'), 'Format JSON should pretty-print');
-    console.log('✓ Test 4: Format JSON verified');
+    console.log('PASS Test 4: Format JSON verified');
 
     // Test 5: Sort Lines
     await page.fill('#textareaA', 'zebra\napple');
@@ -96,12 +103,16 @@ async function runTests() {
     await page.click('#btnSortLines');
     await page.waitForTimeout(150);
     assert.ok((await page.locator('#diffContainer').textContent()).includes('Files are identical'));
-    console.log('✓ Test 5: Sort Lines verified');
+    console.log('PASS Test 5: Sort Lines verified');
 
     // Test 6: Sample Loader + Unified View + Only Diffs + Collapse + Search
     await page.selectOption('#sampleSelect', 'javascript');
     await page.waitForTimeout(200);
     assert.ok((await page.locator('.diff-table').count()) === 1, 'Split table should render');
+
+    if (SCRATCH_DIR) {
+      await page.screenshot({ path: path.join(SCRATCH_DIR, 'desktop-split.png'), fullPage: true });
+    }
 
     await page.click('#btnViewUnified');
     assert.equal(await page.locator('#btnViewUnified').getAttribute('aria-pressed'), 'true');
@@ -121,17 +132,17 @@ async function runTests() {
     await page.fill('#searchInput', 'processPayment');
     assert.ok((await page.locator('.search-match').count()) > 0, 'Search should highlight matches');
     await page.fill('#searchInput', '');
-    console.log('✓ Test 6: Sample, Unified view, Only Diffs, Keyboard Fold, and Search verified');
+    console.log('PASS Test 6: Sample, Unified view, Only Diffs, Keyboard Fold, and Search verified');
 
-    // Test 7: Wrap Lines toggle, Theme toggle, Swap, Share Hash
+    // Test 7: Wrap Lines toggle, Theme toggle, Swap, Share Hash, Desktop overflow
     await page.uncheck('#chkWrapLines');
     assert.ok(await page.locator('#diffViewport').evaluate((el) => el.classList.contains('no-wrap')));
     await page.check('#chkWrapLines');
 
     await page.click('#themeToggleBtn');
-    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
-    await page.click('#themeToggleBtn');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    await page.click('#themeToggleBtn');
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
 
     await page.click('#btnSwap');
     assert.equal(await page.locator('#fileNameA').textContent(), 'payment_processor_v2.js');
@@ -140,12 +151,34 @@ async function runTests() {
     const hash = await page.evaluate(() => window.location.hash);
     assert.ok(hash.startsWith('#share='), 'Share button should populate #share= hash');
 
-    // Open shared URL in a fresh page
     const sharedPage = await context.newPage();
     await sharedPage.goto(`${url}/${hash}`, { waitUntil: 'networkidle' });
     assert.equal(await sharedPage.locator('#fileNameA').textContent(), 'payment_processor_v2.js');
     await sharedPage.close();
-    console.log('✓ Test 7: Wrap Lines, Theme, Swap, and Share URL reload verified');
+
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    assert.equal(desktopOverflow, false, 'Desktop page should not have horizontal page-level overflow');
+    console.log('PASS Test 7: Wrap Lines, Theme toggle, Swap, Share URL reload, and desktop overflow verified');
+
+    // Test 8: Privacy Policy and Terms of Service links & pages
+    await page.click('a[href="./privacy.html"]');
+    await page.waitForLoadState('networkidle');
+    assert.ok((await page.locator('h1').textContent()).includes('Privacy Policy'));
+    assert.ok((await page.locator('body').textContent()).includes('Draft for review'));
+    if (SCRATCH_DIR) {
+      await page.screenshot({ path: path.join(SCRATCH_DIR, 'desktop-privacy.png'), fullPage: true });
+    }
+
+    await page.click('a[href="./terms.html"]');
+    await page.waitForLoadState('networkidle');
+    assert.ok((await page.locator('h1').textContent()).includes('Terms of Service'));
+    assert.ok((await page.locator('body').textContent()).includes('Draft for review'));
+
+    await page.goto(`${url}/tests/test-runner.html`, { waitUntil: 'networkidle' });
+    assert.ok((await page.locator('#status').textContent()).includes('ALL TESTS PASSED'), 'Browser unit test runner should pass');
+    console.log('PASS Test 8: Privacy Policy, Terms of Service, and browser unit test runner verified');
 
     await context.close();
 
@@ -164,12 +197,16 @@ async function runTests() {
     await mobilePage.selectOption('#sampleSelect', 'json');
     await mobilePage.waitForTimeout(200);
 
-    const overflow = await mobilePage.evaluate(
+    if (SCRATCH_DIR) {
+      await mobilePage.screenshot({ path: path.join(SCRATCH_DIR, 'mobile-unified.png'), fullPage: true });
+    }
+
+    const mobileOverflow = await mobilePage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
-    assert.equal(overflow, false, 'Mobile page should not have horizontal page-level overflow');
+    assert.equal(mobileOverflow, false, 'Mobile page should not have horizontal page-level overflow');
     await mobileContext.close();
-    console.log('✓ Test 8: Mobile (375x812) default Unified view & zero overflow verified');
+    console.log('PASS Test 9: Mobile (375x812) default Unified view & zero overflow verified');
 
     assert.equal(errors.length, 0, `Unexpected browser errors: ${errors.join('; ')}`);
     console.log('\nALL PLAYWRIGHT E2E TESTS PASSED!');

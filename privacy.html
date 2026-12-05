@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy | DiffView</title>
+  <meta name="description" content="Privacy practices for DiffView, a client-side file and text comparison tool.">
+  <meta name="theme-color" content="#f5f4f0" id="themeColorMeta">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23f5f4f0'/><rect x='5' y='6' width='9' height='20' rx='1' fill='%23181715'/><rect x='18' y='6' width='9' height='20' rx='1' fill='%231b4d89'/></svg>">
+  <link rel="stylesheet" href="./src/styles/main.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('diffview_theme');
+      if (saved === 'dark' || saved === 'light') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="./index.html" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <rect x="2" y="3" width="7" height="14" rx="1" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="11" y="3" width="7" height="14" rx="1" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-title">DiffView</span>
+      </a>
+      <div class="header-actions">
+        <a href="./index.html" class="btn btn-sm">Back to DiffView</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="doc-main">
+    <header class="doc-header">
+      <p class="doc-kicker">Legal Documentation</p>
+      <h1 class="doc-title">Privacy Policy</h1>
+      <p class="doc-meta">Draft status: Reflects current static client-side implementation (December 2026).</p>
+    </header>
+
+    <aside class="draft-notice">
+      <strong>Draft for review:</strong> Operator legal entity name, postal address, data protection contact email, and regional statutory disclosures (such as GDPR or CCPA controller details) are not yet specified and require confirmation before formal publication.
+    </aside>
+
+    <section class="doc-section">
+      <h2>1. Local Processing of Compared Content</h2>
+      <p>DiffView runs entirely inside your web browser using client-side JavaScript. Text you paste, files you select or drop into the inputs, and generated patch or HTML exports are processed in local browser memory.</p>
+      <p>DiffView has no backend application server and does not upload, store, or transmit your compared text or files to an external API.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Browser Storage and Offline Cache</h2>
+      <ul>
+        <li><strong>Theme preference:</strong> DiffView stores a single key (<code>diffview_theme</code>) in browser <code>localStorage</code> so your light or dark theme choice persists across visits.</li>
+        <li><strong>Service worker cache:</strong> When served over HTTP or HTTPS, an optional service worker caches static application files (HTML, CSS, and JavaScript assets) in your browser for offline availability. It does not cache user text or files.</li>
+        <li><strong>Cookies and analytics:</strong> DiffView sets no tracking cookies and includes no third-party analytics or advertising scripts.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Shareable URL Links</h2>
+      <p>If you choose <strong>Share link</strong>, DiffView encodes the current file names and text inputs into the URL fragment (<code>#share=...</code>). Standard web browsers do not send URL fragments to web servers during HTTP requests, though anyone who opens the copied link can decode the text contained in it.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Static Hosting Infrastructure</h2>
+      <p>When accessed via GitHub Pages (<code>bitwisebro.github.io</code>), GitHub's static hosting infrastructure may automatically record standard connection metadata such as your IP address, browser user agent, and request timestamps according to GitHub's privacy practices.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Contact Details</h2>
+      <p>[Draft for review: Insert verified maintainer email address and legal entity contact information here. Project source and issue tracking are currently hosted at <a href="https://github.com/bitwisebro/DiffView" target="_blank" rel="noopener noreferrer">github.com/bitwisebro/DiffView</a>.]</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div><strong>DiffView</strong>. Client-side comparison in your browser.</div>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="./index.html">App</a>
+        <a href="./privacy.html" aria-current="page">Privacy Policy</a>
+        <a href="./terms.html">Terms of Service</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

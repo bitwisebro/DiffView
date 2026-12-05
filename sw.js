@@ -1,12 +1,14 @@
-const CACHE_NAME = 'diffview-v3';
+const CACHE_NAME = 'diffview-v5';
 const ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './diff.js',
-  './syntax.js',
-  './sample-data.js',
-  './app.js',
+  './privacy.html',
+  './terms.html',
+  './src/styles/main.css',
+  './src/js/diff-engine.js',
+  './src/js/syntax.js',
+  './src/js/sample-data.js',
+  './src/js/app.js',
   './manifest.json'
 ];
 

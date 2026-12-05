@@ -1,38 +1,31 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DiffView — Free Online Diff Checker &amp; File Compare Tool (100% Private)</title>
-  <meta name="description" content="Compare two files or text snippets online with DiffView. Side-by-side and unified diff, word-level highlighting, JSON formatting, .patch export, and 100% private client-side processing.">
-  <meta name="keywords" content="diff checker, compare two files, online diff tool, text compare, json diff, side by side diff, unified diff, patch generator, private diff checker">
+  <title>DiffView | Client-Side File and Text Diff Viewer</title>
+  <meta name="description" content="Compare two files or text blocks side-by-side or unified inside your browser. Word-level highlighting, JSON formatting, .patch export, and local execution.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://bitwisebro.github.io/DiffView/">
 
-  <!-- Open Graph / Social Sharing -->
+  <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bitwisebro.github.io/DiffView/">
-  <meta property="og:title" content="DiffView — Free Online Diff Checker &amp; File Compare Tool">
-  <meta property="og:description" content="Fast, accessible, 100% client-side file &amp; text comparison with side-by-side view, word-level diffs, JSON formatting, and .patch export.">
+  <meta property="og:title" content="DiffView | Client-Side File and Text Diff Viewer">
+  <meta property="og:description" content="Compare two files or text blocks privately in your browser with side-by-side view, word-level diffs, JSON formatting, and .patch export.">
 
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="DiffView — Online Diff Checker &amp; File Compare">
-  <meta name="twitter:description" content="Compare two files or text blocks privately in your browser. Zero uploads, instant word-level diffing.">
-
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚖️</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23f5f4f0'/><rect x='5' y='6' width='9' height='20' rx='1' fill='%23181715'/><rect x='18' y='6' width='9' height='20' rx='1' fill='%231b4d89'/></svg>">
   <link rel="manifest" href="./manifest.json">
-  <meta name="theme-color" content="#0d1117">
-  <link rel="stylesheet" href="./style.css">
+  <meta name="theme-color" content="#f5f4f0" id="themeColorMeta">
+  <link rel="stylesheet" href="./src/styles/main.css">
 
-  <!-- Structured Data for Search Engines -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "DiffView",
     "url": "https://bitwisebro.github.io/DiffView/",
-    "description": "Free, 100% client-side online diff checker to compare two files or text snippets side-by-side or unified with word-level highlighting.",
+    "description": "Client-side diff viewer to compare two files or text snippets side-by-side or unified with word-level highlighting.",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Any",
     "author": {
@@ -44,317 +37,317 @@
       "@type": "Offer",
       "price": "0",
       "priceCurrency": "USD"
-    },
-    "featureList": [
-      "Side-by-side and unified diff views",
-      "Word-level inline change highlighting",
-      "100% client-side privacy with zero server uploads",
-      "JSON pretty-printing and line sorting before diff",
-      "Unified .patch and standalone HTML report export",
-      "Keyboard navigation and WCAG screen-reader support"
-    ]
-  }
-  </script>
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": [
-      {
-        "@type": "Question",
-        "name": "Is DiffView safe for sensitive code or config files?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. DiffView runs 100% locally in your browser using JavaScript. Your files and text are never uploaded to any server."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Can I compare JSON files with different formatting?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. Click Format JSON in the toolbar to pretty-print both inputs before comparing, or enable Ignore Whitespace."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How can I share or export a diff?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "You can copy a shareable URL (encoded locally in the URL hash), copy or download a standard .patch file, or export a standalone HTML report."
-        }
-      }
-    ]
+    }
   }
   </script>
 </head>
 <body>
-  <a href="#diffViewport" class="skip-link">Skip to diff results</a>
+  <a href="#diffViewport" class="skip-link">Skip to diff output</a>
 
-  <!-- Application Header -->
-  <header class="app-header">
-    <div class="brand">
-      <span class="brand-icon" aria-hidden="true">⚖️</span>
-      <h1 class="brand-title">DiffView</h1>
-      <span class="brand-badge" title="All comparisons run locally in your browser">100% Private &bull; Client-Side</span>
-    </div>
+  <!-- Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="./index.html" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <rect x="2" y="3" width="7" height="14" rx="1" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="11" y="3" width="7" height="14" rx="1" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-title">DiffView</span>
+        <span class="brand-subtitle">Local browser comparison</span>
+      </a>
 
-    <div class="header-actions">
-      <label for="sampleSelect" class="sr-only">Load sample diff</label>
-      <select id="sampleSelect" class="select-input" title="Load sample diff" aria-label="Load sample diff">
-        <option value="" disabled selected>✨ Load Sample...</option>
-        <option value="javascript">JavaScript Refactoring</option>
-        <option value="json">JSON Configuration</option>
-        <option value="markdown">Markdown Notes</option>
-      </select>
+      <div class="header-actions">
+        <label for="sampleSelect" class="sr-only">Load sample diff</label>
+        <select id="sampleSelect" class="select-input" title="Load a sample comparison" aria-label="Load sample diff">
+          <option value="" disabled selected>Load sample...</option>
+          <option value="javascript">JavaScript refactoring</option>
+          <option value="json">JSON configuration</option>
+          <option value="markdown">Markdown notes</option>
+        </select>
 
-      <button id="btnSwap" class="btn" type="button" title="Swap Original and Modified files (Alt+S)">
-        ⇄ Swap
-      </button>
+        <button id="btnSwap" class="btn" type="button" title="Swap Original and Modified files (Alt+S)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 5h11m0 0-3-3m3 3-3 3M14 11H3m0 0 3-3m-3 3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Swap
+        </button>
 
-      <button id="btnClear" class="btn" type="button" title="Clear all text inputs">
-        ✕ Clear
-      </button>
+        <button id="btnClear" class="btn btn-quiet" type="button" title="Clear all text inputs">
+          Clear
+        </button>
 
-      <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Toggle Dark/Light Mode" aria-label="Toggle dark or light color theme">
-        <span id="themeIcon" aria-hidden="true">☀️</span>
-      </button>
+        <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Switch color theme" aria-label="Switch to dark theme">
+          <span id="themeIcon" aria-hidden="true"></span>
+        </button>
+      </div>
     </div>
   </header>
 
-  <!-- Main Work Area -->
-  <main class="container">
+  <!-- Main Content -->
+  <main class="page-main">
+    <section class="hero-intro" aria-labelledby="heroHeading">
+      <h1 id="heroHeading" class="hero-title">Compare files in your browser.</h1>
+      <p class="hero-lead">Paste text or drop two files to inspect line and word differences locally. Your files stay on your device.</p>
+    </section>
 
-    <!-- Input Panels Card -->
-    <section class="inputs-card" aria-label="File and text inputs">
-      <div class="inputs-header">
-        <div class="inputs-header-left">
-          <h2 class="section-title">Inputs &amp; File Upload</h2>
-          <span class="file-info-badge">Drag &amp; drop files, paste text, or click Browse</span>
+    <div class="workspace">
+      <!-- Input Panels -->
+      <section class="inputs-card" aria-label="File and text inputs">
+        <div class="inputs-header">
+          <div class="inputs-header-left">
+            <h2 class="section-title">Inputs</h2>
+            <span class="helper-caption">Drop files, paste text, or browse from disk</span>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnFormatJson" class="btn btn-sm" type="button" title="Pretty-print valid JSON in both panels">
+              Format JSON
+            </button>
+            <button id="btnSortLines" class="btn btn-sm" type="button" title="Sort lines alphabetically in both panels">
+              Sort lines
+            </button>
+            <button id="toggleInputsBtn" class="btn btn-sm btn-quiet" type="button" aria-expanded="true" aria-controls="inputsGrid">
+              Hide inputs
+            </button>
+          </div>
         </div>
+
+        <div id="inputsGrid" class="inputs-grid">
+          <!-- File A -->
+          <div class="input-column">
+            <div class="input-column-header">
+              <div class="file-tag">
+                <span class="tag-badge a">Original</span>
+                <span id="fileNameA" class="file-name-text">original.txt</span>
+              </div>
+              <div id="fileStatsA" class="file-info-badge">0 lines (0 B)</div>
+            </div>
+
+            <div id="dropzoneA" class="dropzone-wrapper">
+              <label for="textareaA" class="sr-only">Original text or file (File A)</label>
+              <textarea id="textareaA" class="file-textarea" spellcheck="false" placeholder="Paste original text or drop a file here"></textarea>
+              <div class="dropzone-footer">
+                <span>Drop a file or paste</span>
+                <div class="toolbar-group">
+                  <button id="btnPasteA" class="btn btn-sm btn-quiet" type="button" title="Paste clipboard into Original">Paste</button>
+                  <button id="btnCopyA" class="btn btn-sm btn-quiet" type="button" title="Copy Original text">Copy</button>
+                  <button id="btnBrowseA" class="btn btn-sm" type="button">Browse...</button>
+                </div>
+                <input type="file" id="fileInputA" class="hidden-file-input" aria-label="Choose original file">
+              </div>
+            </div>
+          </div>
+
+          <!-- File B -->
+          <div class="input-column">
+            <div class="input-column-header">
+              <div class="file-tag">
+                <span class="tag-badge b">Modified</span>
+                <span id="fileNameB" class="file-name-text">modified.txt</span>
+              </div>
+              <div id="fileStatsB" class="file-info-badge">0 lines (0 B)</div>
+            </div>
+
+            <div id="dropzoneB" class="dropzone-wrapper">
+              <label for="textareaB" class="sr-only">Modified text or file (File B)</label>
+              <textarea id="textareaB" class="file-textarea" spellcheck="false" placeholder="Paste modified text or drop a file here"></textarea>
+              <div class="dropzone-footer">
+                <span>Drop a file or paste</span>
+                <div class="toolbar-group">
+                  <button id="btnPasteB" class="btn btn-sm btn-quiet" type="button" title="Paste clipboard into Modified">Paste</button>
+                  <button id="btnCopyB" class="btn btn-sm btn-quiet" type="button" title="Copy Modified text">Copy</button>
+                  <button id="btnBrowseB" class="btn btn-sm" type="button">Browse...</button>
+                </div>
+                <input type="file" id="fileInputB" class="hidden-file-input" aria-label="Choose modified file">
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Diff Options & Export Toolbar -->
+      <section class="toolbar-card" aria-label="Comparison controls and export actions">
         <div class="toolbar-group">
-          <button id="btnFormatJson" class="btn btn-sm" type="button" title="Pretty-print valid JSON in both panels before comparing">
-            { } Format JSON
-          </button>
-          <button id="btnSortLines" class="btn btn-sm" type="button" title="Sort lines alphabetically in both panels">
-            ⇅ Sort Lines
-          </button>
-          <button id="toggleInputsBtn" class="btn btn-sm" type="button" aria-expanded="true" aria-controls="inputsGrid" title="Toggle input panels visibility">
-            Hide Input Panels ▲
-          </button>
-        </div>
-      </div>
-
-      <div id="inputsGrid" class="inputs-grid">
-        <!-- File A (Original) -->
-        <div class="input-column">
-          <div class="input-column-header">
-            <div class="file-tag">
-              <span class="tag-badge a">File A</span>
-              <span id="fileNameA">original.txt</span>
-            </div>
-            <div id="fileStatsA" class="file-info-badge">0 lines</div>
+          <div class="toggle-btn-group" role="group" aria-label="Diff view mode">
+            <button id="btnViewSplit" class="btn btn-sm active" type="button" aria-pressed="true" title="Side-by-Side view (Alt+V)">Side-by-Side</button>
+            <button id="btnViewUnified" class="btn btn-sm" type="button" aria-pressed="false" title="Unified inline view (Alt+V)">Unified</button>
           </div>
 
-          <div id="dropzoneA" class="dropzone-wrapper">
-            <label for="textareaA" class="sr-only">Original file or text (File A)</label>
-            <textarea id="textareaA" class="file-textarea" spellcheck="false" placeholder="Paste original text here, or drag &amp; drop a file..."></textarea>
-            <div class="dropzone-footer">
-              <span>Drop file here or paste</span>
-              <div class="toolbar-group">
-                <button id="btnPasteA" class="btn btn-sm" type="button" title="Paste clipboard into File A">📋 Paste</button>
-                <button id="btnCopyA" class="btn btn-sm" type="button" title="Copy File A text">📄 Copy</button>
-                <button id="btnBrowseA" class="btn btn-sm" type="button">📁 Browse...</button>
-              </div>
-              <input type="file" id="fileInputA" class="hidden-file-input" aria-label="Choose original file A">
-            </div>
-          </div>
+          <div class="toolbar-divider" aria-hidden="true"></div>
+
+          <label class="checkbox-label" title="Collapse unchanged code context into expandable sections">
+            <input type="checkbox" id="chkCollapse">
+            Collapse unchanged
+          </label>
+
+          <label class="checkbox-label" title="Show only changed lines">
+            <input type="checkbox" id="chkOnlyDiffs">
+            Only diffs
+          </label>
+
+          <label class="checkbox-label" title="Highlight word and token changes inside modified lines">
+            <input type="checkbox" id="chkWordDiff" checked>
+            Word diff
+          </label>
+
+          <label class="checkbox-label" title="Ignore whitespace differences">
+            <input type="checkbox" id="chkIgnoreWhitespace">
+            Ignore whitespace
+          </label>
+
+          <label class="checkbox-label" title="Ignore letter casing differences">
+            <input type="checkbox" id="chkIgnoreCase">
+            Ignore case
+          </label>
+
+          <label class="checkbox-label" title="Wrap long lines instead of scrolling horizontally">
+            <input type="checkbox" id="chkWrapLines" checked>
+            Wrap lines
+          </label>
+
+          <label for="langSelect" class="sr-only">Syntax highlighting language</label>
+          <select id="langSelect" class="select-input select-sm" title="Syntax highlighting language" aria-label="Syntax highlighting language">
+            <option value="auto" selected>Syntax: Auto</option>
+            <option value="plain">Plain text</option>
+            <option value="js">JS / TS</option>
+            <option value="json">JSON</option>
+            <option value="python">Python</option>
+            <option value="html">HTML / XML</option>
+            <option value="css">CSS</option>
+            <option value="markdown">Markdown</option>
+          </select>
+
+          <button id="btnUndoMerge" class="btn btn-sm" type="button" disabled title="Undo the most recent hunk merge">Undo merge</button>
         </div>
 
-        <!-- File B (Modified) -->
-        <div class="input-column">
-          <div class="input-column-header">
-            <div class="file-tag">
-              <span class="tag-badge b">File B</span>
-              <span id="fileNameB">modified.txt</span>
-            </div>
-            <div id="fileStatsB" class="file-info-badge">0 lines</div>
+        <div class="toolbar-group">
+          <button id="btnPrevChange" class="btn btn-sm" type="button" title="Previous change (k or Alt+Up)">Prev</button>
+          <span id="changeCounter" class="change-counter" aria-live="polite">0 changes</span>
+          <button id="btnNextChange" class="btn btn-sm" type="button" title="Next change (j or Alt+Down)">Next</button>
+
+          <div class="toolbar-divider" aria-hidden="true"></div>
+
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <label for="searchInput" class="sr-only">Find text in diff</label>
+            <input type="search" id="searchInput" placeholder="Find in diff..." aria-label="Find text in diff">
           </div>
 
-          <div id="dropzoneB" class="dropzone-wrapper">
-            <label for="textareaB" class="sr-only">Modified file or text (File B)</label>
-            <textarea id="textareaB" class="file-textarea" spellcheck="false" placeholder="Paste modified text here, or drag &amp; drop a file..."></textarea>
-            <div class="dropzone-footer">
-              <span>Drop file here or paste</span>
-              <div class="toolbar-group">
-                <button id="btnPasteB" class="btn btn-sm" type="button" title="Paste clipboard into File B">📋 Paste</button>
-                <button id="btnCopyB" class="btn btn-sm" type="button" title="Copy File B text">📄 Copy</button>
-                <button id="btnBrowseB" class="btn btn-sm" type="button">📁 Browse...</button>
-              </div>
-              <input type="file" id="fileInputB" class="hidden-file-input" aria-label="Choose modified file B">
-            </div>
-          </div>
+          <div class="toolbar-divider" aria-hidden="true"></div>
+
+          <button id="btnShareLink" class="btn btn-sm" type="button" title="Encode comparison into a shareable URL hash">Share link</button>
+          <button id="btnCopyPatch" class="btn btn-sm" type="button" title="Copy unified patch to clipboard">Copy patch</button>
+          <button id="btnDownloadPatch" class="btn btn-sm" type="button" title="Download unified .patch file">.patch</button>
+          <button id="btnDownloadReport" class="btn btn-sm" type="button" title="Download standalone HTML diff report">HTML</button>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- Controls & Action Toolbar -->
-    <section class="toolbar-card" aria-label="Diff options and export tools">
-      <!-- View mode & Folding -->
-      <div class="toolbar-group">
-        <div class="toggle-btn-group" role="group" aria-label="Diff view mode">
-          <button id="btnViewSplit" class="btn active" type="button" aria-pressed="true" title="Side-by-Side Split View (Alt+V)">Side-by-Side</button>
-          <button id="btnViewUnified" class="btn" type="button" aria-pressed="false" title="Unified Inline View (Alt+V)">Unified</button>
-        </div>
-
-        <div class="toolbar-divider" aria-hidden="true"></div>
-
-        <label class="checkbox-label" title="Collapse unchanged code context into expandable folds">
-          <input type="checkbox" id="chkCollapse">
-          Collapse Unchanged
-        </label>
-
-        <label class="checkbox-label" title="Hide unchanged lines and show only differences">
-          <input type="checkbox" id="chkOnlyDiffs">
-          Only Diffs
-        </label>
-
-        <label class="checkbox-label" title="Highlight exact characters/words changed inside modified lines">
-          <input type="checkbox" id="chkWordDiff" checked>
-          Word Diff
-        </label>
-
-        <label class="checkbox-label" title="Ignore leading/trailing whitespace changes">
-          <input type="checkbox" id="chkIgnoreWhitespace">
-          Ignore Whitespace
-        </label>
-
-        <label class="checkbox-label" title="Ignore letter casing differences">
-          <input type="checkbox" id="chkIgnoreCase">
-          Ignore Case
-        </label>
-
-        <label class="checkbox-label" title="Wrap long lines instead of scrolling horizontally">
-          <input type="checkbox" id="chkWrapLines" checked>
-          Wrap Lines
-        </label>
-
-        <label for="langSelect" class="sr-only">Syntax highlighting language</label>
-        <select id="langSelect" class="select-input select-sm" title="Syntax highlighting language" aria-label="Syntax highlighting language">
-          <option value="auto" selected>Syntax: Auto</option>
-          <option value="plain">Plain Text</option>
-          <option value="js">JS / TS</option>
-          <option value="json">JSON</option>
-          <option value="python">Python</option>
-          <option value="html">HTML / XML</option>
-          <option value="css">CSS</option>
-          <option value="markdown">Markdown</option>
-        </select>
-
-        <button id="btnUndoMerge" class="btn btn-sm" type="button" disabled title="Undo last hunk merge (→ / ←)">↩ Undo Merge</button>
+      <!-- Diff Statistics -->
+      <div class="stats-bar" role="status" aria-live="polite">
+        <div class="stat-item added"><span id="statAdded">+0</span> added</div>
+        <div class="stat-item removed"><span id="statRemoved">-0</span> removed</div>
+        <div class="stat-item modified"><span id="statModified">~0</span> modified</div>
+        <div class="stat-item unchanged"><span id="statUnchanged">0</span> unchanged</div>
+        <div id="statSummaryText" class="stat-summary-text">0 changed lines in 0 change blocks</div>
       </div>
 
-      <!-- Navigation & Exports -->
-      <div class="toolbar-group">
-        <button id="btnPrevChange" class="btn btn-sm" type="button" title="Previous difference (k or Alt+Up)">▲ Prev</button>
-        <span id="changeCounter" aria-live="polite" style="font-size: 12px; color: var(--text-secondary); min-width: 68px; text-align: center;">0 changes</span>
-        <button id="btnNextChange" class="btn btn-sm" type="button" title="Next difference (j or Alt+Down)">Next ▼</button>
-
-        <div class="toolbar-divider" aria-hidden="true"></div>
-
-        <div class="search-box">
-          <input type="search" id="searchInput" placeholder="Find in diff..." aria-label="Find text in diff">
-          <span class="search-icon" aria-hidden="true">🔍</span>
+      <!-- Diff Viewport -->
+      <section class="diff-card" aria-label="Comparison output">
+        <div class="diff-card-header">
+          <span>Comparison</span>
+          <div class="kbd-hints">
+            <span><kbd>j</kbd> / <kbd>k</kbd> Jump change</span>
+            <span><kbd>Alt+S</kbd> Swap</span>
+            <span><kbd>Alt+V</kbd> Switch view</span>
+          </div>
         </div>
-
-        <div class="toolbar-divider" aria-hidden="true"></div>
-
-        <button id="btnShareLink" class="btn btn-sm" type="button" title="Copy shareable URL with current diff">🔗 Share</button>
-        <button id="btnCopyPatch" class="btn btn-sm" type="button" title="Copy unified patch diff to clipboard">📋 Copy Patch</button>
-        <button id="btnDownloadPatch" class="btn btn-sm" type="button" title="Download .patch file">💾 .patch</button>
-        <button id="btnDownloadReport" class="btn btn-sm" type="button" title="Download standalone HTML report">🌐 HTML</button>
-      </div>
-    </section>
-
-    <!-- Stats Bar -->
-    <div class="stats-bar" role="status" aria-live="polite">
-      <div class="stat-item added"><span id="statAdded">+0</span> added</div>
-      <div class="stat-item removed"><span id="statRemoved">-0</span> removed</div>
-      <div class="stat-item modified"><span id="statModified">~0</span> modified</div>
-      <div class="stat-item unchanged"><span id="statUnchanged">0</span> unchanged</div>
-      <div id="statSummaryText" class="stat-summary-text">0 changed lines</div>
+        <div class="diff-body-wrap">
+          <div id="diffViewport" class="diff-viewport" role="region" aria-label="Diff output" tabindex="0">
+            <div id="diffContainer"></div>
+          </div>
+          <div id="diffMinimap" class="diff-minimap" role="navigation" aria-label="Diff overview minimap" title="Click to jump to a section"></div>
+        </div>
+      </section>
     </div>
 
-    <!-- Diff Results Card -->
-    <section class="diff-card" aria-label="Comparison results">
-      <div class="diff-card-header">
-        <span>Differences View</span>
-        <span>Keyboard: <kbd>j</kbd>/<kbd>k</kbd> Jump change &bull; <kbd>Alt+S</kbd> Swap files &bull; <kbd>Alt+V</kbd> Toggle view</span>
-      </div>
-      <div class="diff-body-wrap">
-        <div id="diffViewport" class="diff-viewport" role="region" aria-label="Diff output" tabindex="0">
-          <div id="diffContainer"></div>
+    <!-- Technical Overview (Asymmetric Editorial Layout) -->
+    <section class="editorial-section" aria-labelledby="overviewHeading">
+      <div class="editorial-split">
+        <div>
+          <h2 id="overviewHeading" class="editorial-heading">Built for private, fast inspection</h2>
+          <p class="editorial-copy">DiffView runs a Myers O(ND) line comparison and word-level token diff engine directly in browser memory. Source code, configuration files, and notes stay on your machine from start to finish.</p>
+          <p class="editorial-copy">Switch between split and unified layouts, apply individual hunks in either direction, or export clean patch files ready for Git.</p>
         </div>
-        <div id="diffMinimap" class="diff-minimap" role="navigation" aria-label="Diff overview minimap" title="Click to jump to a section"></div>
+
+        <dl class="spec-list">
+          <div class="spec-row">
+            <dt class="spec-term">Comparison engine</dt>
+            <dd class="spec-desc">Myers O(ND) line diffing with common prefix and suffix trimming, plus token-level inline highlighting.</dd>
+          </div>
+          <div class="spec-row">
+            <dt class="spec-term">Pre-diff formatting</dt>
+            <dd class="spec-desc">Normalize JSON indentation, sort lines alphabetically, and ignore whitespace or letter case on demand.</dd>
+          </div>
+          <div class="spec-row">
+            <dt class="spec-term">Review controls</dt>
+            <dd class="spec-desc">Keyboard change stepping, collapsible unchanged sections, minimap scrubbing, and two-way hunk merging with undo.</dd>
+          </div>
+          <div class="spec-row">
+            <dt class="spec-term">Exports</dt>
+            <dd class="spec-desc">Standard unified <code>.patch</code> download, clipboard patch copy, standalone HTML report, and local URL hash sharing.</dd>
+          </div>
+        </dl>
       </div>
     </section>
 
-    <!-- Crawlable Documentation & FAQ for Search Engines & Users -->
-    <section class="seo-info-section" aria-labelledby="aboutHeading">
-      <div class="info-grid">
-        <article class="info-card">
-          <h2 id="aboutHeading">Why Use DiffView?</h2>
-          <p><strong>DiffView</strong> is a fast, privacy-first online diff checker for comparing code, JSON configurations, Markdown, logs, and plain text. Unlike server-based tools, 100% of the comparison runs locally in your browser—your sensitive files never leave your device.</p>
-        </article>
-        <article class="info-card">
-          <h2>Key Capabilities</h2>
-          <ul>
-            <li><strong>Side-by-Side &amp; Unified Views:</strong> Switch instantly between split comparison and GitHub-style inline patches.</li>
-            <li><strong>Word-Level Precision:</strong> Highlights exact changed tokens inside modified lines using a Myers O(ND) diff engine.</li>
-            <li><strong>Developer Utilities:</strong> Pretty-print JSON, sort lines, ignore whitespace/case, filter to only differences, and export <code>.patch</code> or HTML reports.</li>
-          </ul>
-        </article>
-      </div>
-
-      <div class="faq-section">
-        <h2>Frequently Asked Questions</h2>
+    <!-- Questions (Single-Column Hairline List) -->
+    <section class="editorial-section" aria-labelledby="faqHeading">
+      <div class="faq-wrapper">
+        <h2 id="faqHeading" class="editorial-heading">Common questions</h2>
         <div class="faq-list">
           <details>
-            <summary>Is my code or text uploaded to a server?</summary>
-            <p>No. DiffView is a static client-side web app. All file reading and diff calculations happen strictly in your browser memory.</p>
+            <summary>Are my files sent to a server?</summary>
+            <p>No. DiffView is a static client-side application. File reading, syntax highlighting, diff calculation, and patch generation run entirely in your browser.</p>
           </details>
           <details>
-            <summary>How do I compare two JSON files with messy formatting?</summary>
-            <p>Paste or drop both JSON files, then click <strong>{ } Format JSON</strong> above the input panels to normalize indentation before inspecting the diff.</p>
+            <summary>How do I compare minified or differently formatted JSON?</summary>
+            <p>Paste or drop both JSON payloads and select <strong>Format JSON</strong> above the input panes to indent both objects consistently before reading the diff.</p>
           </details>
           <details>
-            <summary>Can I navigate diffs using only the keyboard?</summary>
-            <p>Yes. Press <kbd>j</kbd> or <kbd>Alt+Down</kbd> to jump to the next change, <kbd>k</kbd> or <kbd>Alt+Up</kbd> for the previous change, <kbd>Alt+S</kbd> to swap inputs, and <kbd>Alt+V</kbd> to toggle Split/Unified view.</p>
+            <summary>How does the Share link button work without a backend?</summary>
+            <p>Selecting <strong>Share link</strong> compresses the two file names and text blocks into the URL fragment (<code>#share=...</code>). Browsers do not transmit URL fragments to static web servers, though anyone who receives the full URL can view the encoded text.</p>
           </details>
         </div>
       </div>
     </section>
-
   </main>
 
-  <!-- Toast Notification Container -->
   <div id="toastContainer" class="toast-container" role="status" aria-live="polite"></div>
 
   <!-- Footer -->
-  <footer class="app-footer">
-    <div>
-      <strong>DiffView</strong> &mdash; 100% Client-Side. No data is sent to any server.
-    </div>
-    <div class="footer-links">
-      <a href="https://bitwisebro.github.io/" target="_blank" rel="noopener noreferrer">Portfolio &amp; Contact</a>
-      <a href="https://github.com/bitwisebro/DiffView" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>DiffView</strong>. Client-side comparison in your browser.
+      </div>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="./terms.html">Terms of Service</a>
+        <a href="https://github.com/bitwisebro/DiffView" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://bitwisebro.github.io/" target="_blank" rel="noopener noreferrer">Contact</a>
+      </nav>
     </div>
   </footer>
 
-  <!-- Scripts: Engine -> Syntax -> Samples -> Application UI -->
-  <script src="./diff.js"></script>
-  <script src="./syntax.js"></script>
-  <script src="./sample-data.js"></script>
-  <script src="./app.js"></script>
+  <script src="./src/js/diff-engine.js"></script>
+  <script src="./src/js/syntax.js"></script>
+  <script src="./src/js/sample-data.js"></script>
+  <script src="./src/js/app.js"></script>
 </body>
 </html>

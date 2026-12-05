@@ -122,5 +122,6 @@
   return {
     detectLanguage,
     highlightLine,
+    escapeHtml,
   };
 }));

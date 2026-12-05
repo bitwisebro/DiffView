@@ -1,91 +1,87 @@
 # DiffView
 
-A fast, modern, zero-dependency file and text diff viewer with side-by-side (split) and unified comparison, word/character-level difference highlighting, drag-and-drop file loading, and instant unified `.patch` export.
+A fast, zero-dependency file and text diff viewer with side-by-side and unified comparison, word-level difference highlighting, drag-and-drop file loading, two-way hunk merging, and unified `.patch` export.
 
-Designed specifically to be **100% static and hostable on GitHub Pages** with no build steps, backend dependencies, or package installations needed.
+Designed to be **100% static and hostable on GitHub Pages** with no build steps, backend dependencies, or runtime package installations.
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
-- **Split & Unified Views**: Toggle seamlessly between side-by-side and unified inline diff modes.
-- **Intra-Line Word & Character Diffing**: Modified lines visually highlight the exact tokens or characters that changed.
-- **Zero-Dependency & 100% Private**: Runs entirely in the client's browser. Files are never uploaded to any server.
-- **Drag & Drop / File Upload**: Drag files directly onto the input zones or browse from disk.
-- **Context Folding**: Option to collapse long unchanged sections to focus strictly on modifications.
-- **Ignore Options**: Toggle "Ignore Whitespace" and "Ignore Case" on the fly.
-- **Change Navigation**: Jump to the next (`j` / `Alt+Down`) or previous (`k` / `Alt+Up`) change hunk with smooth auto-scroll.
-- **In-Diff Search**: Instant real-time text filter and keyword highlighting across comparison rows.
-- **Export Capabilities**:
-  - Copy unified git-compatible patch to clipboard.
-  - Download `.patch` file.
-  - Download self-contained HTML diff report.
-- **Dark & Light Themes**: Clean theme toggle with automatic persistence in `localStorage`.
+- **Side-by-Side & Unified Views**: Switch between split comparison and inline unified views.
+- **Word-Level Diffing**: Highlights exact tokens and characters changed inside modified lines.
+- **Client-Side Privacy**: Runs locally in the browser; files and text are never uploaded to a server.
+- **Drag & Drop / File Upload**: Drop files onto either input panel, paste from clipboard, or browse from disk.
+- **Formatting & Filtering**: Pretty-print JSON, sort lines, collapse unchanged context, show only differences, or ignore whitespace and letter case.
+- **Hunk Merging & Navigation**: Apply individual change blocks in either direction with undo, or jump between changes using `j` / `k` and `Alt+Down` / `Alt+Up`.
+- **In-Diff Search & Minimap**: Filter and highlight matching text across comparison rows and jump via the overview minimap.
+- **Exports & Sharing**: Copy or download unified `.patch` files, export standalone HTML diff reports, or generate local `#share=` URL fragments.
+- **Light & Dark Themes**: Warm neutral light theme by default with an optional dark theme persisted in `localStorage`.
 - **Keyboard Shortcuts**:
   - `j` / `k` or `Alt+Down` / `Alt+Up`: Next / Previous diff
-  - `Alt+S`: Swap File A and File B
+  - `Alt+S`: Swap Original and Modified inputs
   - `Alt+V`: Switch between Side-by-Side and Unified views
 
 ---
 
-## 🚀 How to Host on GitHub Pages
-
-Because **DiffView** is completely static (HTML5, CSS3, ES6 JavaScript), deploying to GitHub Pages takes under 1 minute:
-
-### Option 1: Direct Repository Root (Recommended)
-1. Push this repository to GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit of DiffView"
-   git remote add origin https://github.com/<your-username>/<your-repo-name>.git
-   git branch -M main
-   git push -u origin main
-   ```
-2. In your GitHub repository, navigate to **Settings** → **Pages** (in the left sidebar).
-3. Under **Build and deployment**:
-   - **Source**: Select `Deploy from a branch`.
-   - **Branch**: Select `main` (or `master`) and folder `/(root)`.
-   - Click **Save**.
-4. In about 30 seconds, your app will be live at:
-   ```
-   https://<your-username>.github.io/<your-repo-name>/
-   ```
-
-*(Note: The included `.nojekyll` file ensures GitHub Pages bypasses Jekyll static site generator transformations, serving files with optimal speed and zero configuration).*
-
----
-
-## 💻 Running Locally
-
-You don't need any server to run DiffView locally:
-- Simply double-click `index.html` to open it in your browser (`file:///` protocol works out of the box).
-- Or run a lightweight local static server using Python:
-  ```bash
-  python -m http.server 8000
-  ```
-  Then open `http://localhost:8000` in your browser.
-
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```
 DiffView/
-├── .nojekyll          # Disables Jekyll processing on GitHub Pages
-├── index.html         # Main HTML interface & layout
-├── style.css          # Modern responsive CSS (Dark & Light theme tokens)
-├── diff.js            # Core diff algorithm (Myers O(ND) + Word-level LCS)
-├── sample-data.js     # Built-in demo presets (JS, JSON, Markdown)
-├── app.js             # UI controller, event bindings & export logic
-├── README.md          # Documentation & deployment guide
-└── test_diff_engine.py# Automated regression test suite
+├── .nojekyll                # Disables Jekyll processing on GitHub Pages
+├── index.html               # Main application entry page
+├── privacy.html             # Draft Privacy Policy page
+├── terms.html               # Draft Terms of Service page
+├── manifest.json            # Web app manifest
+├── sw.js                    # Offline static asset cache service worker
+├── robots.txt               # Search crawler directives
+├── sitemap.xml              # Site URL map
+├── package.json             # Dev tooling & Playwright test script
+├── README.md                # Documentation & deployment guide
+├── src/
+│   ├── styles/
+│   │   └── main.css         # Design tokens, layout, light/dark themes
+│   └── js/
+│       ├── diff-engine.js   # Core Myers O(ND) + word-level diff engine
+│       ├── syntax.js        # Lightweight client-side syntax highlighter
+│       ├── sample-data.js   # Built-in sample presets (JS, JSON, Markdown)
+│       └── app.js           # UI controller, event bindings & exports
+└── tests/
+    ├── e2e.mjs              # Playwright desktop & mobile E2E test suite
+    ├── test-runner.html     # Browser unit test runner for diff-engine.js
+    └── test_diff_engine.py  # Python verification suite for Myers diff logic
 ```
 
 ---
 
-## 📜 License & Author
+## Running Locally & Testing
 
-MIT License. Free to use, modify, and host anywhere.
+You can open `index.html` directly in a browser or serve the root directory with any static file server:
 
-Built by **bitwisebro** — [Portfolio & Contact](https://bitwisebro.github.io/)
+```bash
+python -m http.server 8000
+```
+
+Then visit `http://localhost:8000`.
+
+### Automated Tests
+
+- **Playwright E2E suite**: `npm test` (or `node tests/e2e.mjs`)
+- **Python algorithm checks**: `python tests/test_diff_engine.py`
+- **Browser unit tests**: open `tests/test-runner.html` via a local static server
+
+---
+
+## Hosting on GitHub Pages
+
+1. Push the repository to GitHub.
+2. Open **Settings** -> **Pages** in your repository.
+3. Under **Build and deployment**, choose **Deploy from a branch**, select `main` and `/(root)`, and save.
+
+---
+
+## License & Author
+
+MIT License (see `package.json` for repository metadata).
+
+Built by **bitwisebro** ([Portfolio & Contact](https://bitwisebro.github.io/)).
